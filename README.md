@@ -60,9 +60,11 @@ hash-pinned dmgbuild toolchain in a temporary virtual environment.
 Linux native builds use the recipes in `runners/`. Each container
 has a persistent `~/.mhome` volume, a deploy-key volume at `~/.ssh`, and the
 host Docker socket. Put a GitHub SSH read key in the `runner-ssh` volume
-before the first start. The entrypoint clones `baycat`, `meowcore-rust`, and
-`releases` into `~/.mhome` if they are missing. Org URL, runner name, and
-labels are fixed.
+before the first start. The entrypoint provisions the missing repositories in
+`~/.mhome`: `baycat`, `pallas-cat`, `integration`, `meowcore-rust`, `releases`,
+`internal-releases`, `agent`, `tiger`, `foundation`, and `script`. The canonical
+list is available through `runners/ensure-mhome-sources.sh --list`. Org URL,
+runner name, and labels are fixed.
 
 Composing an edit does not recreate already-running containers. Rebuild with
 `./compose.sh up -d --build` after changing these recipes.
@@ -118,9 +120,12 @@ source outside `origin/main`; it never falls back to `r` or the latest source.
 Source and orchestrator use sibling worktrees under `~/.mhome/work/<run>/`.
 
 The existing `release-macos-primary` runner requires pre-provisioned
-`~/.mhome/{releases,meow-matter-esp}`, read access to both repositories, Node 20+,
+`~/.mhome/{releases,meow-matter-esp,integration}`, read access to all three repositories, Node 20+,
 Python 3, GitHub CLI, minisign and ESP-IDF 5.5.6 installed at
-`$HOME/esp/esp-idf-v5.5.6`. Source-check jobs also need Homebrew mbedTLS. Configure
+`$HOME/esp/esp-idf-v5.5.6`. The Matter source lock selects an exact Integration
+commit for its shared ESP platform; source preparation creates its sibling
+worktree and verifies that commit is available from Integration's `origin/main`.
+Source-check jobs also need Homebrew mbedTLS. Configure
 the existing `PLUGIN_CATALOG_PRIVATE_KEY_B64` Secret for this repository; its key
 must match the publisher public key already trusted by the firmware and MeowCore.
 No key rotation is part of this workflow. Signing gets the private key in a
