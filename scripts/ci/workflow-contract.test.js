@@ -59,13 +59,13 @@ test("only macOS and Linux Native FFmpeg downloads receive the private release c
 
 test("Matter builds receive no publisher key or GitHub write credential", () => {
   const text = read(".github/workflows/run-tagged-matter.yaml");
-  const build = text.split("      - name: Build and verify the firmware archive")[1].split("      - name:")[0];
+  const build = text.split("      - name: Build and verify firmware archives")[1].split("      - name:")[0];
   assert.doesNotMatch(build, /secrets\.|GH_TOKEN|PRIVATE_KEY|TEST_PUBLIC_KEY/);
-  const signing = text.split("      - name: Sign the embedded Node declaration")[1].split("      - name:")[0];
+  const signing = text.split("      - name: Sign the embedded production Node declarations")[1].split("      - name:")[0];
   assert.match(signing, /secrets\.PLUGIN_CATALOG_PRIVATE_KEY_B64/);
   assert.doesNotMatch(signing, /GH_TOKEN/);
-  assert.match(text, /ORCHESTRATOR_TAG_OBJECT/);
-  assert.match(read("scripts/ci/matter-release.js"), /assertSnapshot\(state\.orchestratorDirectory/);
+  assert.match(text, /release-context\.json/);
+  assert.match(read("scripts/ci/esp-release.js"), /assertSnapshot\(ctx\.orchestratorDirectory/);
 });
 
 test("workflows never clone and never use GitHub-hosted compile jobs", () => {
@@ -77,9 +77,16 @@ test("workflows never clone and never use GitHub-hosted compile jobs", () => {
     assert.doesNotMatch(text, /ubuntu-22\.04/, file);
     // Git source access still uses runner SSH. Only the asset download
     // step can use the cross-repository credential.
-    const sourceAuthText = file.endsWith("/run-tagged.yaml")
-      ? text.replace(PRIVATE_RELEASE_AUTH, "")
-      : text;
+    let sourceAuthText=text;
+    if(file.endsWith("/run-tagged.yaml"))sourceAuthText=text.replace(PRIVATE_RELEASE_AUTH, "");
+    if(/\/run-tagged-(matter|plugin)\.yaml$/.test(file)) {
+      const expected=file.endsWith("/run-tagged-matter.yaml")?"Resolve exact sources and verify target readiness":"Verify frozen platform readiness";
+      const steps=text.split(/^      - name: /m).slice(1),gate=steps.find(s=>s.startsWith(expected+"\n"));
+      assert.ok(gate,expected);
+      assert.match(gate,/SOURCE_READ_TOKEN: \$\{\{ secrets\.GPR_TOKEN \}\}/);
+      assert.doesNotMatch(gate,/PRIVATE_KEY|APPLE_CSC|PUBLISH_ROLE/);
+      sourceAuthText=text.replace(gate,"");
+    }
     assert.doesNotMatch(sourceAuthText, /GPR_TOKEN/, file);
     assert.doesNotMatch(text, /actions\/upload-artifact/, file);
     assert.doesNotMatch(text, /actions\/download-artifact/, file);
@@ -110,7 +117,7 @@ test("each product workflow is one job that calls run-tagged.yaml", () => {
   for (const file of files) {
     const text = read(file);
     assert.match(text, /uses: \.\/\.github\/workflows\/run-tagged(?:-plugin|-matter)?\.yaml/, file);
-    if (!file.endsWith("/matter-esp32c5.yaml")) assert.match(text, /^\s+packages: write$/m, file);
+    if (!/\/(matter-esp32c5|plugin-esp)\.yaml$/.test(file)) assert.match(text, /^\s+packages: write$/m, file);
     assert.doesNotMatch(text, /^\s+if:/m, file);
     assert.doesNotMatch(text, /^\s+environment:/m, file);
     assert.doesNotMatch(text, /worktree add --detach/, file);
@@ -373,7 +380,9 @@ test("Plugin builds and publishes on the existing runner with local artifact ver
   const workflow = read(".github/workflows/run-tagged-plugin.yaml");
   const [build, publish] = workflow.split("      - name: Verify, sign and publish frozen artifacts");
   assert.match(build, /runs-on:.*inputs\.runner_labels/);
-  assert.doesNotMatch(build, /secrets\.|PRIVATE_KEY|APPLE_CSC/);
+  const buildOnly=build.split("      - name: Verify frozen platform readiness")[0];
+  assert.doesNotMatch(buildOnly, /secrets\.|PRIVATE_KEY|APPLE_CSC/);
+  assert.doesNotMatch(workflow,/GITHUB_ENV|export WORK_ID/);
   assert.match(build, /plugin-build\.sh/);
   assert.match(publish, /PLUGIN_CATALOG_PRIVATE_KEY_B64/);
   assert.match(publish, /if: always\(\)/);

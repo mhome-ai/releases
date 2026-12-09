@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/plugin-context.sh" "$@"
 source "$HERE/lib.sh"
 read_product_tag "${RELEASE_TAG:?}"
 case "$PRODUCT_CHANNEL" in plugin) ;; *) fail "Expected a Plugin release" ;; esac

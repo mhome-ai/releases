@@ -55,6 +55,8 @@ function attemptRelease(tag, prefix, body, channel, platform, extras) {
 
 function resolveProductTag(ref) {
   const tag = stripRef(ref);
+  const firmware = /^pe(\d{8}-\d{2})$/.exec(tag);
+  if (firmware) return attemptRelease(tag,"pe",firmware[1],"plugin-firmware","esp-idf",{withPallas:false,withMeowcore:false});
   const matter = /^mec5(\d{8}-\d{2})$/.exec(tag);
   if (matter) {
     return attemptRelease(tag, "mec5", matter[1], "matter", "esp32c5", {

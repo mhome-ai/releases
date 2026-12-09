@@ -1,0 +1,27 @@
+name: Release ESP Plugin firmware
+
+on:
+  push:
+    tags:
+      - "pe[0-9]*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing peYYYYMMDD-NN tag; builds declared ESP firmware from matching Integration t source"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    uses: ./.github/workflows/run-tagged-matter.yaml
+    concurrency:
+      group: native-runtime-stable-macos
+      cancel-in-progress: false
+    with:
+      channel: plugin-firmware
+      tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      event_commit: ${{ github.event_name == 'push' && github.sha || '' }}
+    secrets: inherit

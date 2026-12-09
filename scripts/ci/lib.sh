@@ -10,7 +10,7 @@ if [ "$(uname -s)" = Darwin ]; then
 fi
 
 CI_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MHOME="${MHOME_ROOT:-$HOME/.mhome}"
+MHOME="${MHOME:-${MHOME_ROOT:-$HOME/.mhome}}"
 WORK_ID="${WORK_ID:-${GITHUB_RUN_ID:-local}-${GITHUB_JOB:-shell}-${GITHUB_RUN_ATTEMPT:-1}}"
 WORK_ROOT="${WORK_ROOT:-$MHOME/work/$WORK_ID}"
 RELEASES_DIR="${RELEASES_DIR:-$WORK_ROOT/releases}"

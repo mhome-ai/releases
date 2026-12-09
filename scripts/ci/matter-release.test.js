@@ -90,13 +90,21 @@ test("Matter product tag selects only the matching verified source", () => {
 
 test("source preparation preserves canonical checkout and detects a moved t tag", t => {
   const root = temporary(t);
-  const source = repository(root, "source", "t20261026-01", { "version.txt": "1.2.3\n" });
+  const platform = repository(root, "integration", "t20261026-01", { "platforms/esp-idf/project.cmake": "# fixture\n" });
+  const source = repository(root, "source", "t20261026-01", { "version.txt": "1.2.3\n",
+    "platform-source.lock.json": JSON.stringify({schemaVersion:1,repository:"mhome-ai/integration",revision:platform.revision,path:"platforms/esp-idf"}) });
   const clone = path.join(root, ".mhome/meow-matter-esp");
   fs.mkdirSync(path.dirname(clone));
   execFileSync("git", ["clone", "-q", source.origin, clone]);
+  const platformClone=path.join(root,".mhome/integration");
+  execFileSync("git",["clone","-q",platform.origin,platformClone]);
+  write(platformClone,"local-note.txt","preserve platform state");
   write(clone, "local-note.txt", "preserve canonical state");
   const prepared = prepareMatterSources({ tag: source.tag, workId: "owned-test", home: root });
   assert.equal(prepared.revision, source.revision);
+  assert.equal(prepared.platform.revision, platform.revision);
+  assert.equal(git(prepared.platform.directory,"rev-parse","HEAD"),platform.revision);
+  assert.equal(fs.readFileSync(path.join(platformClone,"local-note.txt"),"utf8"),"preserve platform state");
   assert.equal(git(clone, "branch", "--show-current"), "main");
   assert.equal(fs.readFileSync(path.join(clone, "local-note.txt"), "utf8"), "preserve canonical state");
   assert.equal(fs.existsSync(path.join(prepared.directory, "local-note.txt")), false);

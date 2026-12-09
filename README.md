@@ -402,3 +402,38 @@ ARM64/x64. It runs the existing Integration quality gate and Baycat Linux packag
 helper tests, verifies exact t-tag/full-SHA inputs and derived Core/Agent pins,
 then cleans its detached sources. It neither publishes nor gates Mac Dev beta.
 Windows has no complete runnable check yet. Formal release checks are unchanged.
+
+## ESP Plugin firmware
+
+`plugin-esp.yaml` is the one new product workflow, using `peYYYYMMDD-NN` tags.
+It calls the same generic ESP worker as `matter-esp32c5.yaml` (`mec5...`). Both
+resolve exact annotated `t...` sources from existing runner caches. Matter also
+prepares its exact Integration platform pin. Historical tags keep their frozen
+workflows and immutable assets; never move them to adopt new tooling.
+
+```mermaid
+flowchart LR
+  A[Integration r source] --> B[Existing validation workflow]
+  B --> C[macOS ARM / Intel checks]
+  B --> D[Linux ARM / x64 checks]
+  B --> E[ESP C5 Dev / Prod fixture checks]
+  B --> T[Verified t source]
+  T --> N[Existing native Plugin workflow]
+  T --> F[New ESP Plugin workflow]
+  N --> G[Target or common feature readiness gate]
+  F --> G
+  G --> S[Sign exact target declaration]
+  S --> P[Verify immutable bytes and publish]
+```
+
+For common Major.Minor advances every declared target must have successful
+source-bound checks. A same-line Patch checks only its selected target; another
+platform's offline job does not block it. Native and firmware coordinates remain
+independent. The firmware worker skips unchanged targets, compares signed input
+fingerprints, rejects occupied versions, verifies draft and public readback, and
+never flashes hardware. Fixture builds are not ordinary Dev/Prod acceptance.
+
+The native workflow now uses `plugin-context.json` for invocation data, separates
+read-only CI readiness from publisher credentials, and verifies the exact handoff
+again before signing. The ESP workflow similarly separates prepare, sign, build
+and publish. Source changes here do not execute publication or deploy runner tools.

@@ -6,7 +6,7 @@ source "$HERE/lib.sh"
 
 CHANNEL="${RELEASE_CHANNEL:?RELEASE_CHANNEL is required}"
 case "$CHANNEL" in
-  native|desktop|plugin)
+  native|desktop)
     read_product_tag "${RELEASE_TAG:?RELEASE_TAG is required}"
     [ "$PRODUCT_CHANNEL" = "$CHANNEL" ] || fail "$RELEASE_TAG is $PRODUCT_CHANNEL; this workflow is $CHANNEL"
     if [ -n "${WORK_SUFFIX:-}" ]; then
@@ -14,6 +14,7 @@ case "$CHANNEL" in
     fi
     bash "$HERE/${CHANNEL}-release.sh" "$@"
     ;;
+  plugin) fail "Use the Plugin workflow with plugin-release.sh --context FILE after readiness" ;;
   install)
     bash "$HERE/deploy-native-install.sh"
     ;;

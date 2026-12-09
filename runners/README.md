@@ -163,3 +163,19 @@ there; do not share `.env` or volumes across machines.
 and labels are hardcoded. The token is only needed the first time a Docker
 volume has no `.runner` file. These names are org-wide; a second host of the
 same arch would replace the existing runner of that name.
+
+## ESP and platform feature checks
+
+Integration's attempt workflow checks BLE Relay on both native architectures for
+macOS/Linux and on ESP32-C5. Use preprovisioned Node 22 and Rust targets on the
+existing runners; jobs do not update shared rustup volumes. The primary ARM Mac
+also needs Rosetta 2 for x86_64 tests, Homebrew LLVM 23 at
+`/opt/homebrew/opt/llvm`, ESP-IDF 5.5.6 at `~/esp/esp-idf-v5.5.6`, its installed C5
+Python/toolchain environment, minisign, and npm registry access. Provision these
+while idle; source delivery does not install or change runner services.
+
+`GPR_TOKEN` requires **Actions: read** on private `mhome-ai/integration` for exact
+runs/jobs/logs readiness checks, in addition to existing private release asset
+**Contents: read** permissions. It is used only by read-only preparation/readiness
+steps. Signing/building does not receive this token. Missing runner tools or token
+permissions fail closed and remain deployment prerequisites, not a test pass.

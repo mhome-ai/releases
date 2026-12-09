@@ -1,4 +1,6 @@
 "use strict";
+// Historical worker retained for immutable pre-extraction release verification.
+// Current Matter and Plugin firmware workflows use esp-release.js.
 // Each action runs in a separate workflow step. Only sign receives the publisher
 // secret, and only prepare/publish receive GitHub credentials. All source is trusted t source.
 const fs = require("node:fs");

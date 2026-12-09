@@ -10,7 +10,7 @@ for (const failQuality of [false, true]) test(`build cleanup preserves the publi
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'plugin-build-'));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const mhome = path.join(temp, '.mhome');
-  const work = path.join(mhome, 'work', 'fixture');
+  const work = path.join(mhome, 'work', '1-darwin-arm64-1');
   const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: 'pipe' }).trim();
   function init(directory) {
     fs.mkdirSync(directory, { recursive: true });
@@ -46,12 +46,14 @@ for (const failQuality of [false, true]) test(`build cleanup preserves the publi
   // Production resolves ~/.mhome; inject a fixture homedir without changing HOME.
   const homeOverride = path.join(temp, 'fixture-home.cjs');
   fs.writeFileSync(homeOverride, `require('node:os').homedir = () => ${JSON.stringify(temp)};`);
-  const handoff = path.join(temp, 'handoff');
+  const handoff = path.join(work, 'plugin-handoff');
+  const context=path.join(work,'plugin-context.json');
+  fs.writeFileSync(context,JSON.stringify({schemaVersion:1,root:work,orchestrator:git(orchestrator,'rev-parse','HEAD'),tag:'pnmr20261001-01',channel:'plugin',workSuffix:'darwin-arm64',initializeCatalog:true}));
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, NODE_OPTIONS: `--require=${homeOverride}`,
-    MHOME_ROOT: mhome, WORK_ROOT: work, WORK_ID: 'fixture', RELEASES_DIR: orchestrator,
-    RELEASE_TAG: 'pnmr20261001-01', WORK_SUFFIX: 'darwin-arm64', PLUGIN_HANDOFF: handoff, INITIALIZE_CATALOG: 'true' };
+  };
+
   for (const key of ['PLUGIN_CATALOG_PRIVATE_KEY_B64', 'APPLE_CSC_LINK', 'APPLE_CSC_KEY_PASSWORD', 'AWS_SECRET_ACCESS_KEY']) delete env[key];
-  const result = spawnSync('bash', [path.join(__dirname, 'plugin-build.sh')], { env, encoding: 'utf8' });
+  const result = spawnSync('bash', [path.join(__dirname, 'plugin-build.sh'),'--context',context], { env, encoding: 'utf8' });
   assert.equal(result.status, failQuality ? 1 : 0, result.stderr + result.stdout);
   assert.equal(fs.existsSync(path.join(work, 'integration')), false);
   assert.equal(fs.existsSync(path.join(orchestrator, '.git')), true);

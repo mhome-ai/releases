@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/plugin-context.sh" "$@"
 source "$HERE/lib.sh"
 read_product_tag "${RELEASE_TAG:?RELEASE_TAG is required}"
 [ "$PRODUCT_CHANNEL" = plugin ] || fail "Expected a Plugin Native release tag"
@@ -33,6 +34,12 @@ mkdir -p build/plugin-catalog build/native-plugin-assets "$PLUGIN_HANDOFF/assets
 cp -R "$PLUGIN_HANDOFF/assets/." build/native-plugin-assets/
 assets_dir="$PWD/build/native-plugin-assets"
 catalog_dir="$PWD/build/plugin-catalog"
+
+# The preceding read-only workflow step checked frozen target CI. This phase
+# revalidates the exact build handoff before receiving any publisher authority.
+if [ ! -f "$PLUGIN_HANDOFF/previous.bundle.json" ]; then
+  [ -f "$PLUGIN_HANDOFF/initialize" ] && [ "$INITIALIZE_CATALOG" = true ] || fail "Missing signed baseline or explicit initialization"
+fi
 
 # A complete signed catalog is uploaded last. Its presence makes retries reuse
 # exactly those bytes, even if a prior run stopped before stable promotion.
