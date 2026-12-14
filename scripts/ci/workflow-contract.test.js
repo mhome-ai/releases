@@ -443,3 +443,20 @@ test("Developer publication inputs are read as event data without shell interpol
     assert.match(workflow,/GITHUB_EVENT_PATH/);
   }
 });
+
+test("ESP Plugin and C5-only Matter tags keep separate channels through the shared worker", () => {
+  const plugin = read(".github/workflows/plugin-esp.yaml");
+  const matter = read(".github/workflows/matter-esp32c5.yaml");
+  const worker = read(".github/workflows/run-tagged-matter.yaml");
+  for (const entry of [plugin, matter]) {
+    assert.match(entry, /uses: \.\/\.github\/workflows\/run-tagged-matter\.yaml/);
+  }
+  assert.match(plugin, /"pe\[0-9\]\*"/);
+  assert.match(plugin, /channel: plugin-firmware/);
+  assert.match(matter, /"mec5\[0-9\]\*"/);
+  assert.doesNotMatch(matter, /plugin-firmware/);
+  assert.match(worker, /default: matter/);
+  for (const phase of ["prepare", "sign", "build", "publish"]) {
+    assert.ok(worker.includes(`esp-release.js" ${phase} --context`));
+  }
+});

@@ -52,15 +52,42 @@ function download(ctx,release,asset,destination) {
   run("gh",["release","download",release.tag_name,"--repo",ctx.repo,"--pattern",asset.name,"--output",destination]);
   if("sha256:"+digest(destination)!==asset.digest)throw new Error("Downloaded firmware differs from GitHub asset digest");
 }
+// target.platform is the ESP-IDF tools directory, not the board identifier.
+const boards = new Map([
+  ["esp-idf-esp32c5", {platform:"esp32c5", label:"ESP32-C5", flashMB:32, psramMB:8}],
+  ["esp-idf-esp32s3", {platform:"esp32s3", label:"ESP32-S3", flashMB:16, psramMB:8}],
+]);
+function firmwareBoard(target) {
+  const board=boards.get(target.target);
+  if(!board||!validVersion(target.version))throw new Error("Unimplemented firmware build target/version");
+  return board;
+}
+function firmwarePaths(ctx,source,target) {
+  const {platform}=firmwareBoard(target);
+  if(ctx.channel==="matter"&&platform!=="esp32c5")throw new Error("Matter firmware requires ESP32-C5");
+  const stem=`meowlink-${target.id}-${platform}-${target.version}`;
+  const artifacts=path.join(ctx.root,"firmware-artifacts");
+  const assetName=stem+".tar.gz";
+  return {
+    assetName, archive:path.join(artifacts,assetName),
+    bundle:path.join(artifacts,stem+"-manifest.json"),
+    build:path.join(source.directory,"build/firmware-release",stem),
+  };
+}
+function firmwareNote(target) {
+  const {label,flashMB,psramMB}=firmwareBoard(target);
+  return `MeowLink ${target.displayName} ${target.version}: ${label}, ${flashMB} MB flash, ${psramMB} MB PSRAM.`;
+}
 function previousFirmware(ctx,state,target,releases) {
-  const prefix=`meowlink-${target.id}-esp32c5-`,candidates=[];
+  const {platform}=firmwareBoard(target);
+  const prefix=`meowlink-${target.id}-${platform}-`,candidates=[];
   for(const release of releases.filter(r=>!r.draft&&r.tag_name!==ctx.tag))for(const asset of release.assets) {
     if(!asset.name.startsWith(prefix)||!asset.name.endsWith(".tar.gz"))continue;
     const version=asset.name.slice(prefix.length,-7);if(!validVersion(version))continue;
     candidates.push({release,asset:assetFor(release,asset.name),version});
   }
   candidates.sort((a,b)=>compare(b.version,a.version));if(!candidates.length)return undefined;
-  const selected=candidates[0],archive=path.join(ctx.root,`${target.id}-previous.tar.gz`);
+  const selected=candidates[0],archive=path.join(ctx.root,`previous-${prefix}${target.version}.tar.gz`);
   download(ctx,selected.release,selected.asset,archive);
   // Verify publisher-signed baseline identity without requiring an old archive
   // to match today's source version. Never extract untrusted paths to disk.
@@ -71,7 +98,7 @@ function previousFirmware(ctx,state,target,releases) {
     const file=path.join(temp,"manifest.json");fs.writeFileSync(file,bundle.manifest);fs.writeFileSync(file+".minisig",bundle.signature);
     run("minisign",["-Vm",file,"-x",file+".minisig","-P","RWRYOeUKAJoRKHErRMq59K1PBzASUXVUm+uTBCNiBV284935VePxRIel"]);
   }finally {fs.rmSync(temp,{recursive:true,force:true});}
-  if(bundle.schemaVersion!==1||bundle.kind!=="meow.node.firmware-manifest-bundle"||manifest.kind!=="meow.node.firmware-manifest"||manifest.pluginId!==target.id||manifest.platform!=="esp32c5"||manifest.version!==selected.version)throw new Error("Wrong signed firmware baseline identity");
+  if(bundle.schemaVersion!==1||bundle.kind!=="meow.node.firmware-manifest-bundle"||manifest.kind!=="meow.node.firmware-manifest"||manifest.pluginId!==target.id||manifest.platform!==platform||manifest.version!==selected.version)throw new Error("Wrong signed firmware baseline identity");
   if(compare(target.version,selected.version)<0)throw new Error("Firmware version would move backwards");
   const sourceDigest=manifest.nodeMetadata?.build?.sourceSha256;
   if(sourceDigest!==undefined&&!/^[a-f0-9]{64}$/.test(sourceDigest))throw new Error("Invalid signed firmware input fingerprint");
@@ -110,11 +137,15 @@ function prepare(ctx) {
   }
   if(!targets.length)throw new Error("No supported firmware targets in the frozen source");
   const state={schemaVersion:1,contextSha256:ctx.contextSha256,source,targets};assertSource(ctx,state);
-  const releases=listReleases(ctx.repo),selected=releases.find(r=>r.tag_name===ctx.tag),artifacts=path.join(ctx.root,"firmware-artifacts");fs.mkdirSync(artifacts);
+  const names=new Set();
   for(const target of targets) {
-    if(target.target!=="esp-idf-esp32c5"||!validVersion(target.version))throw new Error("Unimplemented firmware build target/version");
-    target.assetName=`meowlink-${target.id}-esp32c5-${target.version}.tar.gz`;
-    target.archive=path.join(artifacts,target.assetName);target.bundle=path.join(artifacts,target.id+"-manifest.json");target.build=path.join(source.directory,"build/firmware-release",target.id);
+    Object.assign(target,firmwarePaths(ctx,source,target));
+    if(names.has(target.assetName))throw new Error("Duplicate firmware target: "+target.assetName);
+    names.add(target.assetName);
+  }
+  const releases=listReleases(ctx.repo),selected=releases.find(r=>r.tag_name===ctx.tag);
+  fs.mkdirSync(path.join(ctx.root,"firmware-artifacts"));
+  for(const target of targets) {
     const asset=assetFor(selected,target.assetName);
     target.sourceDigest=inputDigest(target);
     target.previous=previousFirmware(ctx,state,target,releases);
@@ -173,7 +204,7 @@ function publish(ctx,state) {
   for(const target of state.targets)selectRelease(releases,ctx.tag,target.assetName);
   if(!release) {
     const notes=path.join(ctx.root,"firmware-notes.md");
-    fs.writeFileSync(notes,state.targets.map(t=>`MeowLink ${t.displayName} ${t.version}: ESP32-C5, 32 MB flash, 8 MB PSRAM.`).join("\n")+`\n\nSource ${state.source.tag} (${state.source.revision}), ESP-IDF 5.5.6.\nContains firmware, exact flash offsets, signed Node declaration, component lock, original licenses and SHA-256 provenance. Preserve identity and NVS when updating.\nNo automatic flashing or hardware acceptance is performed by publication.\n`);
+    fs.writeFileSync(notes,state.targets.map(firmwareNote).join("\n")+`\n\nSource ${state.source.tag} (${state.source.revision}), ESP-IDF 5.5.6.\nContains firmware, exact flash offsets, signed Node declaration, component lock, original licenses and SHA-256 provenance. Preserve identity and NVS when updating.\nNo automatic flashing or hardware acceptance is performed by publication.\n`);
     run("gh",["release","create",ctx.tag,"--repo",ctx.repo,"--verify-tag","--draft","--latest=false","--title","MeowLink ESP firmware "+ctx.product.version,"--notes-file",notes]);
     release=releaseSnapshot(ctx,r=>r?.draft);
   }
@@ -186,13 +217,13 @@ function publish(ctx,state) {
   release=releaseSnapshot(ctx,r=>r&&state.targets.every(t=>assetFor(r,t.assetName)));
   for(const target of state.targets) {
     const asset=assetFor(release,target.assetName);if(!asset)throw new Error("Uploaded firmware archive is missing");
-    const file=path.join(ctx.root,target.id+"-upload-verified.tar.gz");download(ctx,release,asset,file);
+    const file=path.join(ctx.root,"upload-verified-"+target.assetName);download(ctx,release,asset,file);
     if(digest(file)!==digest(target.archive))throw new Error("Uploaded firmware bytes differ");run("python3",packageArgs(ctx,state,target,"verify",file));
   }
   assertSource(ctx,state);if(release.draft)run("gh",["release","edit",ctx.tag,"--repo",ctx.repo,"--draft=false","--latest=false"]);
   release=releaseSnapshot(ctx,r=>r&&!r.draft);
   for(const target of state.targets) {
-    const file=path.join(ctx.root,target.id+"-public-verified.tar.gz");
+    const file=path.join(ctx.root,"public-verified-"+target.assetName);
     run("curl",["--fail","--location","--retry","3","--retry-delay","2","--retry-all-errors","--output",file,
       `https://github.com/${ctx.repo}/releases/download/${ctx.tag}/${target.assetName}`]);
     if(digest(file)!==digest(target.archive))throw new Error("Public firmware bytes differ");

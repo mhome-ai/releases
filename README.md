@@ -421,7 +421,7 @@ flowchart LR
   A[Integration r source] --> B[Existing validation workflow]
   B --> C[macOS ARM / Intel checks]
   B --> D[Linux ARM / x64 checks]
-  B --> E[ESP C5 Dev / Prod fixture checks]
+  B --> E[ESP Dev / Prod fixture checks]
   B --> T[Verified t source]
   T --> N[Existing native Plugin workflow]
   T --> F[New ESP Plugin workflow]
@@ -434,7 +434,11 @@ flowchart LR
 For common Major.Minor advances every declared target must have successful
 source-bound checks. A same-line Patch checks only its selected target; another
 platform's offline job does not block it. Native and firmware coordinates remain
-independent. The firmware worker skips unchanged targets, compares signed input
+independent. Plugin archives, signed baselines and build directories are scoped to
+the Plugin, board and version. Thread can ship ESP32-S3 (16 MB flash) and ESP32-C5
+(32 MB flash) independently alongside BLE Relay on ESP32-C5. Both boards use
+8 MB PSRAM. Matter retains its separate C5-only channel.
+The firmware worker skips unchanged targets, compares signed input
 fingerprints, rejects occupied versions, verifies draft and public readback, and
 never flashes hardware. Fixture builds are not ordinary Dev/Prod acceptance.
 
