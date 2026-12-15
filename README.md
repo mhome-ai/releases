@@ -43,6 +43,24 @@ Workflows never `git clone` and never `actions/checkout` product sources.
 Runners must already have `~/.mhome/{baycat,integration,meowcore-rust,pallas-cat,releases,harness}`
 and SSH that can fetch GitHub. Pack scripts stay in the product trees.
 
+## Windows Native acceptance
+
+Before the first Host rollout, dispatch **Verify Windows Native candidate**
+from this repository's `main`. Supply the annotated Baycat `tYYYYMMDD-NN` and
+its full commit from the same verified snapshot. Use the signed-in Windows 11
+x64 runner with the MSVC toolchain. The job shares the Windows Native queue.
+Source preparation checks the requested commit and pinned Core and Agent
+before the signing step. No product tag needs to be pushed.
+
+The job uses the normal Windows packer, Authenticode signing, Runtime Catalog
+signing and signed Client/Host installation tests. It requires a verified
+predecessor catalog and at least one advancing component. It fetches retained
+archives from the signed catalog. The job has read-only repository permissions
+and no publishing role. It creates no draft, release, tag or Stable update.
+Candidate files are removed with the worktrees. A later `nw` release builds
+and verifies its own final files. Cross-machine claiming, switching Windows
+users and a real sign-out/sign-in still require separate acceptance.
+
 ## Runners
 
 The organization-level `mac-studio-release` runner on the development Mac

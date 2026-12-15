@@ -4,6 +4,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib.sh
 source "$HERE/lib.sh"
 
+# Keep signing credentials out of source preparation and verification.
+export -n RUNTIME_CATALOG_PRIVATE_KEY_B64 SSL_COM_USERNAME SSL_COM_PASSWORD SSL_COM_CREDENTIAL_ID SSL_COM_TOTP_SECRET
 tag="${RELEASE_TAG:?RELEASE_TAG is required}"
 repo="${GITHUB_REPOSITORY:-mhome-ai/releases}"
 read_product_tag "$tag"
@@ -25,12 +27,25 @@ cleanup() {
   if [ "${SIGNING_KEYCHAIN:-}" = "1" ]; then
     bash "$CI_ROOT/macos-signing-keychain.sh" release native-runtime || true
   fi
-  cleanup_worktree || echo "::warning::release worktree cleanup failed for $WORK_ROOT"
+  # Windows cannot remove a worktree that is still the working directory.
+  cd "$HOME" && cleanup_worktree || echo "::warning::release worktree cleanup failed for $WORK_ROOT"
 }
 trap cleanup EXIT
 
 native_download_cache=""
+verify_windows=false
 case "${1:-}" in
+  --verify-windows)
+    [[ "$PRODUCT_PLATFORM" == windows && "${2:-}" =~ ^[0-9a-f]{40}$ && $# == 2 ]] \
+      || fail "Expected a Windows Native tag and a full Baycat commit"
+    verify_windows=true
+    INITIALIZE_CATALOG=false
+    BAYCAT_DIR="$WORK_ROOT/baycat"
+    BAYCAT_REVISION="$(git -C "$BAYCAT_DIR" rev-parse HEAD)"
+    [[ "$BAYCAT_REVISION" == "$2" && "$(git -C "$BAYCAT_DIR" rev-parse "$PRODUCT_SOURCE_TAG^{commit}")" == "$2" ]] \
+      || fail "Prepared Baycat source does not match the requested snapshot"
+    [ -f "$BAYCAT_DIR/host/tests/windows_host.rs" ] || fail "Snapshot lacks Windows Host acceptance tests"
+    ;;
   --prepared-native)
     BAYCAT_REVISION="$(node "$CI_ROOT/native-ffmpeg-inputs.js" check "$WORK_ROOT" "$tag" "$PRODUCT_PLATFORM")"
     BAYCAT_DIR="$WORK_ROOT/baycat"
@@ -86,8 +101,10 @@ case "$PRODUCT_PLATFORM" in
     # Git Bash puts GNU tar ahead of System32; GNU tar treats C:\ as a remote host.
     export PATH="/c/Windows/System32:${PATH}"
     node --test scripts/release/windows/windows-release.test.js
+    export SSL_COM_USERNAME SSL_COM_PASSWORD SSL_COM_CREDENTIAL_ID SSL_COM_TOTP_SECRET
     pwsh -File scripts/release/native/package-windows-runtime.ps1 \
       -OutputDirectory "build/native-runtime/windows-x64"
+    unset SSL_COM_USERNAME SSL_COM_PASSWORD SSL_COM_CREDENTIAL_ID SSL_COM_TOTP_SECRET
     assets_dir="build/native-runtime/windows-x64"
     ;;
   *) fail "unsupported native platform $PRODUCT_PLATFORM" ;;
@@ -174,14 +191,17 @@ publish_linux_image() {
 
 decision="$(tr -d "[:space:]" < build/runtime-catalog/publish-decision.txt)"
 if [ "$decision" = "unchanged" ]; then
+  [ "$verify_windows" = false ] || fail "No new Windows candidate to verify"
   echo "No component version advanced; catalog unchanged."
   # The Host package for this run is already built. Publish its image even
   # when the catalog keeps the previous component assets.
   publish_linux_image
   exit 0
 fi
+[ "$decision" = "publish" ] || fail "Invalid Runtime Catalog publish decision"
 
 printf '%s' "$RUNTIME_CATALOG_PRIVATE_KEY_B64" | base64 --decode > build/runtime-catalog/catalog.key
+unset RUNTIME_CATALOG_PRIVATE_KEY_B64
 minisign -Sm build/runtime-catalog/catalog.json \
   -s build/runtime-catalog/catalog.key \
   -x build/runtime-catalog/catalog.json.minisig
@@ -195,6 +215,38 @@ while IFS= read -r file_name; do
   [ -n "$file_name" ] || continue
   release_files+=("build/native-runtime-assets/$file_name")
 done < build/runtime-catalog/publish-assets.txt
+
+verify_native_runtime() {
+  local dir="$PWD/build/runtime-release-verify"
+  node scripts/release/native/runtime-catalog-config.js public-key-file > "$dir/catalog.pub"
+  case "$PRODUCT_PLATFORM" in
+    darwin-arm64|darwin-x64)
+      cargo run --profile local-package --quiet -p runtime-release-verify --bin runtime-release-verify -- \
+        --catalog "$dir/catalog.json" --signature "$dir/catalog.json.minisig" --public-key "$dir/catalog.pub"
+      bash scripts/release/native/verify-macos-runtime-release.sh \
+        "$dir" "$dir/catalog.json" "$dir/catalog.json.minisig" "$dir/catalog.pub"
+      ;;
+    linux-arm64|linux-x64)
+      bash scripts/release/native/verify-linux-runtime-release.sh \
+        "$dir" "$dir/catalog.json" "$dir/catalog.json.minisig" "$dir/catalog.pub"
+      ;;
+    windows)
+      pwsh -File scripts/release/native/verify-windows-runtime-release.ps1 \
+        -AssetsDirectory "$dir" -Catalog "$dir/catalog.json" \
+        -Signature "$dir/catalog.json.minisig" -PublicKey "$dir/catalog.pub"
+      ;;
+  esac
+}
+
+if [ "$verify_windows" = true ]; then
+  # Only stage the files a draft would contain. The verifier fetches retained
+  # assets from the signed catalog instead of using newly rebuilt lookalikes.
+  mkdir build/runtime-release-verify
+  cp "${release_files[@]}" build/runtime-release-verify/
+  verify_native_runtime
+  echo "Verified Windows Native $PRODUCT_SOURCE_TAG ($BAYCAT_REVISION) without publishing"
+  exit 0
+fi
 
 [ -n "${GH_TOKEN:-}" ] || fail "GH_TOKEN is required to publish"
 # GitHub's release create/upload of many large archives in one call races:
@@ -230,36 +282,7 @@ node scripts/release/native/verify-github-release-assets.js \
   --assets-dir build/native-runtime-assets \
   --staging-dir build/runtime-release-verify
 
-node scripts/release/native/runtime-catalog-config.js public-key-file \
-  > build/runtime-release-verify/catalog.pub
-case "$PRODUCT_PLATFORM" in
-  darwin-arm64|darwin-x64)
-    cargo run --profile local-package --quiet -p runtime-release-verify --bin runtime-release-verify -- \
-      --catalog build/runtime-release-verify/catalog.json \
-      --signature build/runtime-release-verify/catalog.json.minisig \
-      --public-key build/runtime-release-verify/catalog.pub
-    bash scripts/release/native/verify-macos-runtime-release.sh \
-      build/runtime-release-verify \
-      build/runtime-release-verify/catalog.json \
-      build/runtime-release-verify/catalog.json.minisig \
-      build/runtime-release-verify/catalog.pub
-    ;;
-  linux-arm64|linux-x64)
-    bash scripts/release/native/verify-linux-runtime-release.sh \
-      build/runtime-release-verify \
-      build/runtime-release-verify/catalog.json \
-      build/runtime-release-verify/catalog.json.minisig \
-      build/runtime-release-verify/catalog.pub
-    ;;
-  windows)
-    export PATH="/c/Windows/System32:${PATH}"
-    pwsh -File scripts/release/native/verify-windows-runtime-release.ps1 \
-      -AssetsDirectory "$(pwd)/build/runtime-release-verify" \
-      -Catalog "$(pwd)/build/runtime-release-verify/catalog.json" \
-      -Signature "$(pwd)/build/runtime-release-verify/catalog.json.minisig" \
-      -PublicKey "$(pwd)/build/runtime-release-verify/catalog.pub"
-    ;;
-esac
+verify_native_runtime
 
 [ -n "${RUNTIME_PUBLISH_ROLE_ARN:-}" ] || fail "Missing org variable RUNTIME_PUBLISH_ROLE_ARN"
 assume_aws_role "$RUNTIME_PUBLISH_ROLE_ARN"

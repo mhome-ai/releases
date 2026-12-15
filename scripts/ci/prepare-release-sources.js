@@ -417,6 +417,7 @@ if (require.main === module) {
     const { values } = parseArgs({
       options: {
         version: { type: "string" },
+        "expected-revision": { type: "string" },
         "work-id": { type: "string" },
         "with-meowcore": { type: "boolean", default: false },
         "with-pallas": { type: "boolean", default: false },
@@ -436,6 +437,7 @@ if (require.main === module) {
     }
     const outputs = prepareReleaseSources({
       version: values.version,
+      expectedRevision: values["expected-revision"],
       workId,
       withMeowcore: values["with-meowcore"],
       withPallas: values["with-pallas"],

@@ -3,3 +3,5 @@ self-hosted-runner:
     - release-macos-primary
     - release-linux-arm64
     - release-linux-amd64
+    - win11
+    - rust

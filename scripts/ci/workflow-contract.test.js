@@ -19,9 +19,23 @@ function workflowFiles() {
 
 function productWorkflows() {
   return workflowFiles().filter(
-    (file) => !file.endsWith("/platform-check.yaml") && !/\/run-tagged(?:-plugin|-matter)?\.yaml$/.test(file) && !/\/(?:run-)?developer-(?:kit|sdk)\.yaml$/.test(file)
+    (file) => !/\/(?:platform-check|verify-windows-native)\.yaml$/.test(file) && !/\/run-tagged(?:-plugin|-matter)?\.yaml$/.test(file) && !/\/(?:run-)?developer-(?:kit|sdk)\.yaml$/.test(file)
   );
 }
+
+test("Windows Native acceptance is manual, source-pinned and has no publication grant", () => {
+  const workflow = read(".github/workflows/verify-windows-native.yaml");
+  assert.match(workflow, /^  workflow_dispatch:/m);
+  assert.match(workflow, /if: github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /^  contents: read$/m);
+  assert.doesNotMatch(workflow, /^  (push|pull_request|schedule):|: write|GH_TOKEN|PUBLISH_ROLE|initialize_catalog|gh release|git.*push/m);
+  assert.match(workflow, /group: native-runtime-stable-windows/);
+  assert.match(workflow, /--expected-revision "\$SOURCE_SHA"/);
+  assert.match(workflow, /--verify-windows "\$SOURCE_SHA"/);
+  assert.doesNotMatch(workflow.split("      - name: Sign and test")[0], /secrets\./);
+  assert.match(workflow, /always\(\) && steps\.freeze\.outputs\.owned == 'true'/);
+  assert.match(workflow, /cleanup-release-sources\.js/);
+});
 
 test("optional platform checks are manual/read-only, pinned and cancellation-cleaned", () => {
   const workflow = read(".github/workflows/platform-check.yaml");

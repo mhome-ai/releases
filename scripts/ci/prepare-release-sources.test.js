@@ -329,6 +329,24 @@ test("checks out the Pallas version pinned by the Baycat snapshot", (t) => {
   cleanupReleaseSources(result.source_root, home);
 });
 
+test("candidate CLI checks the full revision before checking out Baycat", (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "candidate source "));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const source = createOrigin(t, {
+    name: "baycat", branch: "master", tag: "t20261001-01",
+    files: { "package.json": '{"version":"1.2.3"}\n' },
+  });
+  provisionClone(home, "baycat", source, "master");
+  const expected = "f".repeat(40);
+  assert.throws(() => execFileSync(process.execPath, [
+    path.join(__dirname, "prepare-release-sources.js"),
+    "--version", "20261001-01", "--expected-revision", expected,
+    "--work-id", "candidate", "--with-meowcore",
+  ], { env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: "pipe" }),
+  new RegExp(`baycat t20261001-01 is ${source.commit}, profile requires ${expected}`));
+  assert.equal(fs.existsSync(path.join(home, ".mhome/work/candidate/baycat")), false);
+});
+
 test("rejects a semver where an attempt snapshot is required", () => {
   assert.throws(
     () =>
