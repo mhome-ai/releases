@@ -11,7 +11,10 @@ test("Windows preflight checks the session and MSVC before touching runner sourc
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "native preflight "));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const workflow = fs.readFileSync(path.join(__dirname, "../../.github/workflows/verify-windows-native.yaml"), "utf8");
-  const [, session, freeze] = workflow.split("run: |\n").map(step => step.split("      - name:")[0]);
+  const steps = workflow.split("      - name: ");
+  const step = name => steps.find(block => block.startsWith(name + "\n")).split("run: |\n")[1];
+  const session = step("Check the interactive Windows session");
+  const freeze = step("Freeze the orchestrator and pinned sources");
   const stub = (name, body) => fs.writeFileSync(path.join(home, name), "#!/bin/sh\n" + body, { mode: 0o755 });
   stub("powershell.exe", 'test "$1" = -NoProfile && test "$2" = -Command && test "$SESSION" = interactive');
   stub("rustc", 'printf "host: %s\\r\\n" "$RUST_HOST"');

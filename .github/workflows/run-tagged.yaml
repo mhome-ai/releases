@@ -38,6 +38,15 @@ jobs:
       RELEASE_CHANNEL: ${{ inputs.channel }}
       WORK_SUFFIX: ${{ inputs.work_suffix }}
     steps:
+      - name: Select Git Bash for Windows Native
+        if: runner.os == 'Windows' && inputs.channel == 'native'
+        shell: cmd
+        run: |
+          if not exist "%ProgramFiles%\Git\bin\bash.exe" (
+            echo ::error::Install Git for Windows in Program Files on this runner
+            exit /b 1
+          )
+          echo %ProgramFiles%\Git\bin>>"%GITHUB_PATH%"
       - name: Prepare a disposable Linux image builder
         if: runner.os == 'Linux' && inputs.channel == 'native'
         id: buildx

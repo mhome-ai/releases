@@ -23,6 +23,22 @@ function productWorkflows() {
   );
 }
 
+test("Windows Native jobs select Git Bash before the runner can resolve WSL bash.exe", () => {
+  for (const name of ["verify-windows-native", "run-tagged"]) {
+    const workflow = read(`.github/workflows/${name}.yaml`);
+    const beforeBash = workflow.split("shell: bash")[0];
+    const select = beforeBash.split("      - name: Select Git Bash for Windows Native\n")[1]?.split("      - name:")[0];
+    assert.ok(select, name);
+    if (name === "run-tagged") {
+      assert.match(select, /if: runner\.os == 'Windows' && inputs\.channel == 'native'/);
+    }
+    assert.match(select, /shell: cmd/);
+    assert.ok(select.includes('if not exist "%ProgramFiles%\\Git\\bin\\bash.exe"'));
+    assert.ok(select.includes('echo %ProgramFiles%\\Git\\bin>>"%GITHUB_PATH%"'));
+    assert.doesNotMatch(select, /setx|secrets\./i);
+  }
+});
+
 test("Windows Native acceptance is manual, source-pinned and has no publication grant", () => {
   const workflow = read(".github/workflows/verify-windows-native.yaml");
   assert.match(workflow, /^  workflow_dispatch:/m);

@@ -50,7 +50,9 @@ from this repository's `main`. Supply the annotated Baycat `tYYYYMMDD-NN` and
 its full commit from the same verified snapshot. Use the signed-in Windows 11
 x64 runner with the MSVC toolchain. The job shares the Windows Native queue.
 Pre-provision the runner's `~/.mhome/{releases,baycat,meowcore-rust,agent}`
-repositories with GitHub SSH read access. The session check uses an inline
+repositories with GitHub SSH read access. Windows Native jobs prepend
+`%ProgramFiles%\Git\bin` to the job PATH before the first Bash step so
+Windows resolves Git Bash even with WSL installed. The session check uses an inline
 Windows PowerShell command from Git Bash without changing execution policy.
 Native packaging and acceptance use `pwsh` from PATH or a SHA-256-verified
 PowerShell 7 archive

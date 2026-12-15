@@ -29,6 +29,14 @@ jobs:
       SOURCE_TAG: ${{ inputs.source_tag }}
       SOURCE_SHA: ${{ inputs.source_sha }}
     steps:
+      - name: Select Git Bash for Windows Native
+        shell: cmd
+        run: |
+          if not exist "%ProgramFiles%\Git\bin\bash.exe" (
+            echo ::error::Install Git for Windows in Program Files on this runner
+            exit /b 1
+          )
+          echo %ProgramFiles%\Git\bin>>"%GITHUB_PATH%"
       - name: Check the interactive Windows session
         shell: bash
         run: |
