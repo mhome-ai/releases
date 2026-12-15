@@ -9,7 +9,7 @@ const test = require("node:test");
 
 // Use the real release shell and tag parser. Stand in for Windows, signing
 // and network access. Only the new Host archive belongs in this draft.
-function candidate(t, { decision = "publish", failure = false, mismatch = false } = {}) {
+function candidate(t, { decision = "publish", failure = false, mismatch = false, shell = "installed" } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "native candidate "));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const sha = "a".repeat(40);
@@ -26,7 +26,25 @@ function candidate(t, { decision = "publish", failure = false, mismatch = false 
   for (const cmd of ["gh", "aws", "cargo"]) {
     write("bin/" + cmd, '#!/bin/sh\ntouch "$HOME/unexpected"\nexit 99\n');
   }
-  write("bin/curl", "#!/bin/sh\nprintf 200\n");
+  write("bin/curl", `#!/bin/bash
+set -e
+if [[ "\${!#}" == *PowerShell*.zip ]]; then
+  test -z "$SSL_COM_PASSWORD$RUNTIME_CATALOG_PRIVATE_KEY_B64"
+  test "\${!#}" = https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/PowerShell-7.7.1-win-x64.zip
+  touch "$HOME/downloaded"
+  while [[ "$1" != --output ]]; do shift; done
+  echo fixture > "$2"
+else
+  printf 200
+fi
+`);
+  write("bin/tar.exe", `#!/bin/bash
+set -e
+test -z "$SSL_COM_PASSWORD$RUNTIME_CATALOG_PRIVATE_KEY_B64"
+test "$1" = -xf && test -s "$2" && test "$3" = -C || exit 91
+touch "$HOME/extracted"
+cp "$HOME/staged/pwsh" "$4/pwsh"
+`);
   write("bin/minisign", `#!/bin/sh
 if [ "$1" = -Sm ]; then
   test -s "$4" || exit 1
@@ -39,8 +57,14 @@ test -z "$RUNTIME_CATALOG_PRIVATE_KEY_B64"
 case "$1" in
   */resolve-product-tag.js) exec "$REAL_NODE" "$@" ;;
   */cleanup-release-sources.js) touch "$HOME/cleaned" ;;
-  --test) touch "$HOME/tested" ;;
-  -e) mkdir -p build/runtime-catalog ;;
+  --test) command -v pwsh >/dev/null; touch "$HOME/tested" ;;
+  -e) if [[ "$3" == *.zip ]]; then
+        test -s "$3"
+        if [[ "$SHELL_MODE" == corrupt ]]; then exec "$REAL_NODE" "$@"; fi
+        echo 8f4c3878c8da9a5a599c23294fd585ab3c4269a4ec140cf18b7904cdca132a48
+      else
+        mkdir -p build/runtime-catalog
+      fi ;;
   -p) echo 2.1.0 ;;
   */runtime-catalog-config.js) echo "$2" ;;
   */release-source-dependencies.js) echo pinned ;;
@@ -51,7 +75,7 @@ case "$1" in
   *) exit 90 ;;
 esac
 `);
-  write("bin/pwsh", `#!/bin/bash
+  write(shell === "installed" ? "bin/pwsh" : "staged/pwsh", `#!/bin/bash
 set -e
 case "$2" in
   */package-windows-runtime.ps1)
@@ -71,12 +95,15 @@ case "$2" in
   *) exit 92 ;;
 esac
 `);
+  // Do not let a developer's installed PowerShell satisfy the missing-tool case.
+  const search = process.env.PATH.split(path.delimiter).filter(dir => !fs.existsSync(path.join(dir, "pwsh")));
   const result = spawnSync("bash", [
     path.join(__dirname, "native-release.sh"), "--verify-windows", mismatch ? "b".repeat(40) : sha,
   ], {
     encoding: "utf8",
     env: {
-      HOME: home, PATH: path.join(home, "bin") + path.delimiter + process.env.PATH,
+      HOME: home, PATH: [path.join(home, "bin"), ...search].join(path.delimiter),
+      SHELL_MODE: shell,
       WORK_ID: "candidate", REAL_NODE: process.execPath, RELEASE_TAG: "nw20261215-01",
       DECISION: decision, VERIFY_STATUS: failure ? "42" : "0",
       RUNTIME_CATALOG_PRIVATE_KEY_B64: Buffer.from("fixture").toString("base64"),
@@ -86,8 +113,11 @@ esac
   const exists = (name) => fs.existsSync(path.join(home, name));
   assert.equal(exists("unexpected"), false);
   assert.equal(exists("cleaned"), true, result.stderr);
-  assert.equal(exists("tested"), !mismatch, result.stderr);
-  assert.equal(exists("verified"), !mismatch && decision === "publish", result.stderr);
+  assert.equal(exists("downloaded"), shell !== "installed", result.stderr);
+  assert.equal(exists("extracted"), shell === "portable", result.stderr);
+  const runnable = !mismatch && shell !== "corrupt";
+  assert.equal(exists("tested"), runnable, result.stderr);
+  assert.equal(exists("verified"), runnable && decision === "publish", result.stderr);
   return result;
 }
 
@@ -99,6 +129,17 @@ test("candidate verifies the draft file set without any publication", (t) => {
 
 test("candidate propagates Windows installation failure", (t) => {
   assert.equal(candidate(t, { failure: true }).status, 42);
+});
+
+test("a runner without pwsh verifies the candidate using a job-local shell", (t) => {
+  const result = candidate(t, { shell: "portable" });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("a PowerShell digest mismatch stops before extraction, testing or signing", (t) => {
+  const result = candidate(t, { shell: "corrupt" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /PowerShell archive SHA-256 mismatch/);
 });
 
 test("candidate never passes with an unchanged catalog or mismatched source", (t) => {

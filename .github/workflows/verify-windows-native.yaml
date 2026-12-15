@@ -30,7 +30,7 @@ jobs:
       SOURCE_SHA: ${{ inputs.source_sha }}
     steps:
       - name: Check the interactive Windows session
-        shell: pwsh
+        shell: powershell
         run: |
           if (![Environment]::UserInteractive -or (Get-Process -Id $PID).SessionId -eq 0) {
             throw 'Run this job in the signed-in Windows user session'
