@@ -49,8 +49,11 @@ Before the first Host rollout, dispatch **Verify Windows Native candidate**
 from this repository's `main`. Supply the annotated Baycat `tYYYYMMDD-NN` and
 its full commit from the same verified snapshot. Use the signed-in Windows 11
 x64 runner with the MSVC toolchain. The job shares the Windows Native queue.
-The session check uses built-in Windows PowerShell. Native packaging and
-acceptance use `pwsh` from PATH or a SHA-256-verified PowerShell 7 archive
+Pre-provision the runner's `~/.mhome/{releases,baycat,meowcore-rust,agent}`
+repositories with GitHub SSH read access. The session check uses an inline
+Windows PowerShell command from Git Bash without changing execution policy.
+Native packaging and acceptance use `pwsh` from PATH or a SHA-256-verified
+PowerShell 7 archive
 extracted inside the job directory. No machine-wide installation is needed.
 Source preparation checks the requested commit and pinned Core and Agent
 before the signing step. No product tag needs to be pushed.

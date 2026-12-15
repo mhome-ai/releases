@@ -7,6 +7,35 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 
+test("Windows preflight checks the session and MSVC before touching runner sources", (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "native preflight "));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const workflow = fs.readFileSync(path.join(__dirname, "../../.github/workflows/verify-windows-native.yaml"), "utf8");
+  const [, session, freeze] = workflow.split("run: |\n").map(step => step.split("      - name:")[0]);
+  const stub = (name, body) => fs.writeFileSync(path.join(home, name), "#!/bin/sh\n" + body, { mode: 0o755 });
+  stub("powershell.exe", 'test "$1" = -NoProfile && test "$2" = -Command && test "$SESSION" = interactive');
+  stub("rustc", 'printf "host: %s\\r\\n" "$RUST_HOST"');
+  stub("git", 'touch "$HOME/unexpected"; exit 99');
+  function run(step, sessionType = "interactive", host = "x86_64-pc-windows-msvc") {
+    return spawnSync("bash", ["-c", step], {
+      encoding: "utf8",
+      env: {
+        HOME: home, PATH: home + path.delimiter + process.env.PATH,
+        SESSION: sessionType, RUST_HOST: host, SOURCE_TAG: "t20261215-03",
+        SOURCE_SHA: "a".repeat(40), GITHUB_SHA: "b".repeat(40), WORK_ID: "fixture",
+      },
+    });
+  }
+  assert.equal(run(session).status, 0);
+  assert.equal(run(session, "service").status, 1);
+  assert.equal(run(session, "interactive", "x86_64-pc-windows-gnu").status, 1);
+  const missing = run(freeze);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /Missing runner repositories.*releases baycat meowcore-rust agent/);
+  assert.equal(fs.existsSync(path.join(home, "unexpected")), false);
+  assert.equal(fs.existsSync(path.join(home, ".mhome")), false);
+});
+
 // Use the real release shell and tag parser. Stand in for Windows, signing
 // and network access. Only the new Host archive belongs in this draft.
 function candidate(t, { decision = "publish", failure = false, mismatch = false, shell = "installed" } = {}) {

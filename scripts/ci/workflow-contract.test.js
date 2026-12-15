@@ -30,9 +30,10 @@ test("Windows Native acceptance is manual, source-pinned and has no publication 
   assert.match(workflow, /^  contents: read$/m);
   assert.doesNotMatch(workflow, /^  (push|pull_request|schedule):|: write|GH_TOKEN|PUBLISH_ROLE|initialize_catalog|gh release|git.*push/m);
   assert.match(workflow, /group: native-runtime-stable-windows/);
-  assert.match(workflow, /Check the interactive Windows session\s+shell: powershell\s/);
+  assert.match(workflow, /Check the interactive Windows session\s+shell: bash\s/);
+  assert.match(workflow, /powershell\.exe -NoProfile -Command 'if \(!\[Environment\]::UserInteractive/);
   assert.match(workflow, /SessionId -eq 0/);
-  assert.doesNotMatch(workflow, /shell: pwsh/);
+  assert.doesNotMatch(workflow, /shell: (pwsh|powershell)|ExecutionPolicy/i);
   assert.match(workflow, /--expected-revision "\$SOURCE_SHA"/);
   assert.match(workflow, /--verify-windows "\$SOURCE_SHA"/);
   assert.doesNotMatch(workflow.split("      - name: Sign and test")[0], /secrets\./);
