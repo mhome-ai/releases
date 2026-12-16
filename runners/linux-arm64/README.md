@@ -1,8 +1,8 @@
 # Linux ARM64 self-hosted runner
 
 Docker template for a long-lived GitHub Actions runner that builds Baycat
-Linux ARM64 natives. The image is Debian 11 so the glibc baseline is 2.31.
-Build objects use `cargo-target/debian11` during a job and are removed at job end.
+Linux ARM64 natives. The image is Debian 12 so the glibc baseline is 2.36.
+Build objects use `cargo-target/debian12` during a job and are removed at job end.
 See the shared [compiled artifact lifecycle](../README.md#compiled-artifact-lifecycle)
 for hooks, failure behavior and preserved data.
 

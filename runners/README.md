@@ -10,31 +10,30 @@ into this public `mhome-ai/releases` bucket.
 
 Both can run on separate native hosts (recommended: `linux-arm64` on Apple Silicon and `linux-amd64` on native x86_64 Linux/WSL2 `docker-ce`), or stay up together on the same Apple Silicon Docker host. They use different compose projects, labels, and named volumes. Each container mounts the host Docker socket (`compose.sh` auto-detects `/var/run/docker.sock`'s GID on Linux hosts and leaves macOS Docker Desktop's default `0` untouched) and a persistent `~/.ssh` volume for GitHub SSH keys.
 
-## Debian 11 compatibility
+## Debian 12 compatibility
 
-Both builder images use Debian 11 / glibc 2.31 because OEM devices still need
-that baseline. This is the build environment inside Docker; the Mac host's OS
-does not determine the Linux binary's glibc requirement. Product dependencies
-and packaged third-party binaries still need their own compatibility checks.
+Both builder images use Debian 12 (Bookworm) / glibc 2.36, unifying Native
+Runtime, Plugins, Desktop, TTS G2P, and the `mhomeai/meow-host`
+(`debian:bookworm-slim`) Docker image onto a single supported baseline. Older
+Linux systems (such as Ubuntu 22.04 LTS / glibc 2.35 or Debian 11 / glibc 2.31)
+and musl hosts should use the `mhomeai/meow-host` Docker image instead of bare
+native installation. This is the build environment inside Docker; the host OS
+(e.g. macOS or WSL2 Ubuntu 24.04) does not determine the Linux binary's glibc
+requirement. Product dependencies and packaged third-party binaries still need
+their own compatibility checks.
 
-The Debian base is pinned by its multiarchitecture digest. Both recipes use
-the shared `debian11.sources`, frozen to the 2026-09-03 snapshot. After
-Bullseye LTS ended, the live security index referenced removed `.deb` files,
-causing image provisioning to fail before product compilation
-([Debian bug 1147093](https://bugs.debian.org/1147093)). Using this snapshot
-keeps the original compiler and libc baseline with retrievable packages.
-
-Only the historical Release file's freshness check is disabled. APT still
-verifies Debian archive signatures and package hashes; HTTP is used to
-bootstrap `ca-certificates`. The snapshot does not receive new security fixes.
-Updating the builder is an explicit change to the pinned source and image,
-followed by builds for both architectures; it does not require updating OEM
-devices to a newer Debian release.
+The Debian base is pinned by its multiarchitecture OCI index digest and uses
+Debian 12's official APT sources (no frozen EOL Bullseye snapshot). Native
+builders intentionally exclude `libssl-dev` and `libsqlite3-dev` so crates
+cannot accidentally link system OpenSSL or SQLite; `libssl3`, `libicu72`, and
+`liblttng-ust1` are installed only for the Actions runner's .NET host and
+system tools.
 
 Every image build runs `verify-linux-builder.sh` as the runner user. It checks
-Debian 11 / glibc 2.31, compiles and executes C/C++ samples, and loads the
-release CLIs and native build dependencies. To repeat it without registering
-an Actions runner or attaching credentials:
+Debian 12 / glibc 2.36, verifies `libssl-dev` and `libsqlite3-dev` are absent,
+compiles and executes C/C++ samples, and loads the release CLIs and native build
+dependencies. To repeat it without registering an Actions runner or attaching
+credentials:
 
 ```bash
 docker run --rm --platform linux/arm64 --entrypoint verify-linux-builder.sh meow-linux-arm64-runner:local
@@ -49,7 +48,7 @@ Plugin build inputs use `~/.mhome/cache/native-downloads`, passed explicitly wit
 `--download-cache`. The source-owned downloader verifies SHA-256 before storing
 or restoring each archive. This cache survives disposable worktrees and is
 separate from the 16 GiB compiler cache.
-Do not use `down -v`. Cargo objects live under `cargo-target/debian11` only for
+Do not use `down -v`. Cargo objects live under `cargo-target/debian12` only for
 the duration of one job.
 
 Both images include SHA-256 pinned FFmpeg/FFprobe
@@ -59,7 +58,7 @@ years; daily builds expire after 14 days. Refresh this explicit pin before its
 retention ends. `LICENSE` and the input receipt are installed under
 `/usr/local/share/doc/ffmpeg`. These are internal builder dependencies; external
 redistribution needs the complete corresponding source and third-party notices.
-Debian 11's FFmpeg is too old for the `-fps_mode` fixture contract. The image smoke
+Debian 12's packaged FFmpeg is older than the `-fps_mode` / 9.0 fixture contract. The image smoke
 test encodes H264, HEVC Main10 and Opus, probes Main10 and decodes it as the
 unprivileged runner.
 Product packaging still selects and verifies its own bundled media tools.

@@ -36,7 +36,7 @@ def validate(root):
     entries = list(root.iterdir())
     if entries and root not in markers:
         # Recognize partially removed caches too, so interrupted cleanup can resume.
-        names = {'debian11', 'debug', 'release', 'local-package', 'android-release',
+        names = {'debian11', 'debian12', 'debug', 'release', 'local-package', 'android-release',
                  'tmp', 'doc', 'package', 'sherpa-onnx-prebuilt', 'CACHEDIR.TAG',
                  '.rustc_info.json', '.future-incompat-report.json'}
         for entry in entries:

@@ -315,7 +315,7 @@ test("Linux runner compose wrappers auto-detect Linux socket GID and allow pre-t
   }
 });
 
-test("Linux desktops retain native runner baselines and publish each architecture independently", () => {
+test("Linux desktops and native builders align on Debian 12 / glibc 2.36 while keeping Desktop libssl-dev isolated", () => {
   for (const [arch, label, prefix, group] of [
     ["arm64", "ARM64", "alr", "desktop-linux-arm64"],
     ["x64", "AMD64", "alx", "desktop-linux-amd64"],
@@ -327,7 +327,26 @@ test("Linux desktops retain native runner baselines and publish each architectur
     assert.match(workflow, /channel: desktop/);
   }
   assert.match(read("runners/desktop-linux/Dockerfile"), /1\.95\.0-bookworm@sha256:/);
-  for (const arch of ["arm64", "amd64"]) assert.match(read(`runners/linux-${arch}/Dockerfile`), /FROM debian:11@sha256:/);
+  assert.equal(fs.existsSync(path.join(ROOT, "runners/debian11.sources")), false);
+  for (const arch of ["arm64", "amd64"]) {
+    const dockerfile = read(`runners/linux-${arch}/Dockerfile`);
+    const activeLines = dockerfile
+      .split(/\r?\n/)
+      .filter((line) => !line.trimStart().startsWith("#"))
+      .join("\n");
+    assert.match(activeLines, /FROM debian:12@sha256:/);
+    assert.match(activeLines, /CARGO_TARGET_DIR=\/home\/runner\/\.cache\/cargo-target\/debian12\b/);
+    assert.doesNotMatch(activeLines, /debian11\.sources|libssl-dev|libsqlite3-dev/);
+    const entrypoint = read(`runners/linux-${arch}/entrypoint.sh`);
+    assert.match(entrypoint, /CARGO_TARGET_DIR=\/home\/runner\/\.cache\/cargo-target\/debian12\b/);
+  }
+  const verifier = read("runners/verify-linux-builder.sh");
+  assert.match(verifier, /VERSION_ID" = 12\b/);
+  assert.match(verifier, /glibc 2\.36/);
+  assert.match(verifier, /! dpkg -s libssl-dev/);
+  assert.match(verifier, /! dpkg -s libsqlite3-dev/);
+  const cleanup = read("runners/cleanup-job-target.py");
+  assert.match(cleanup, /'debian11',\s*'debian12'/);
   assert.match(read("scripts/ci/desktop-release.sh"), /--require-linux-only --linux-arch/);
 });
 

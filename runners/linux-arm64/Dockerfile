@@ -1,20 +1,18 @@
-# Debian 11 is the Linux native glibc baseline (2.31). Binaries built here
-# load on Debian 11 and on newer glibc systems. The Actions runner accepts
-# bullseye's libicu67 and libssl1.1.
-FROM debian:11@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9
+# Debian 12 (Bookworm) is the unified Linux glibc baseline (2.36). Binaries
+# built here load on Debian 12+, Raspberry Pi OS Bookworm+, Ubuntu 24.04+, and
+# the mhomeai/meow-host (debian:bookworm-slim) image. The Actions runner accepts
+# bookworm's libicu72, liblttng-ust1 and libssl3.
+FROM debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75
 USER root
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8
 
-# libsqlite3-dev stays out: sqlx bundles SQLite, and bullseye's 3.34 lacks
-# SQL we already use. libssl-dev stays out so a crate cannot link OpenSSL by
-# accident. libssl1.1 is only for the Actions runner's .NET host.
-COPY debian11.sources /tmp/debian11.sources
-RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
-    && mv /tmp/debian11.sources /etc/apt/sources.list.d/debian11.sources \
-    && apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update \
+# libsqlite3-dev stays out: sqlx bundles SQLite. libssl-dev stays out so a crate
+# cannot link system OpenSSL by accident. libssl3 is only for the Actions
+# runner's .NET host and system tools.
+RUN apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update \
     && apt-get install -y --no-install-recommends \
         build-essential \
         ca-certificates \
@@ -28,11 +26,11 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
         libdbus-1-dev \
         libglib2.0-dev \
         libgtk-3-dev \
-        libicu67 \
+        libicu72 \
         libkrb5-3 \
-        liblttng-ust0 \
+        liblttng-ust1 \
         libpcap-dev \
-        libssl1.1 \
+        libssl3 \
         openssh-client \
         pkg-config \
         protobuf-compiler \
@@ -47,7 +45,7 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
         zstd \
     && rm -rf /var/lib/apt/lists/*
 
-# Bullseye has no minisign package. Upstream 0.12 Linux binaries are static.
+# Upstream minisign 0.12 Linux binaries are static.
 ARG MINISIGN_VERSION=0.12
 ARG MINISIGN_SHA256=9a599b48ba6eb7b1e80f12f36b94ceca7c00b7a5173c95c3efc88d9822957e73
 RUN curl -fsSL "https://github.com/jedisct1/minisign/releases/download/${MINISIGN_VERSION}/minisign-${MINISIGN_VERSION}-linux.tar.gz" \
@@ -114,7 +112,7 @@ ENV HOME=/home/runner \
     USER=runner \
     CARGO_HOME=/home/runner/.cargo \
     RUSTUP_HOME=/home/runner/.rustup \
-    CARGO_TARGET_DIR=/home/runner/.cache/cargo-target/debian11 \
+    CARGO_TARGET_DIR=/home/runner/.cache/cargo-target/debian12 \
     ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/bin/cache-job-started.sh \
     ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/usr/local/bin/cache-job-completed.sh \
     MHOME_DOWNLOAD_CACHE_ROOT=/home/runner/.cache/mhome-downloads \

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Fixture tools for the internal builder, independent of product bundled tools.
-# Keep the Debian 11 baseline and pin a month-end build: daily assets expire
+# Keep the Debian 12 baseline and pin a month-end build: daily assets expire
 # after 14 days, while upstream retains month-end builds for two years.
 release=autobuild-2026-10-31-12-59
 version=n9.0.2-39-g7adfbe40dc

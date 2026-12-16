@@ -4,8 +4,13 @@ set -euo pipefail
 # Run during image build as the unprivileged runner, without credentials or volumes.
 . /etc/os-release
 test "$ID" = debian
-test "$VERSION_ID" = 11
-test "$(getconf GNU_LIBC_VERSION)" = 'glibc 2.31'
+test "$VERSION_ID" = 12
+test "$(getconf GNU_LIBC_VERSION)" = 'glibc 2.36'
+
+# Native builders must never install system OpenSSL or SQLite development
+# headers so crates cannot accidentally link libssl.so or libsqlite3.so.
+! dpkg -s libssl-dev >/dev/null 2>&1
+! dpkg -s libsqlite3-dev >/dev/null 2>&1
 
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
@@ -15,7 +20,7 @@ cat > "$scratch/smoke.c" <<'EOF'
 int main(void) { puts(gnu_get_libc_version()); return 0; }
 EOF
 cc -Wall -Werror "$scratch/smoke.c" -o "$scratch/smoke"
-test "$("$scratch/smoke")" = 2.31
+test "$("$scratch/smoke")" = 2.36
 cat > "$scratch/smoke.cpp" <<'EOF'
 #include <iostream>
 int main() { std::cout << "c++17 ok\n"; }
@@ -32,6 +37,7 @@ docker --version
 aws --version
 minisign -v
 git --version
+readelf --version >/dev/null
 cmake --version
 python3 --version
 python3 /usr/local/bin/cleanup-job-target.py --help >/dev/null
@@ -56,4 +62,4 @@ test "$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,pix
 ffmpeg -hide_banner -loglevel error -i "$scratch/hevc.mp4" -f null -
 ffmpeg -hide_banner -loglevel error -f lavfi -i sine=frequency=440:sample_rate=48000 \
   -t 0.1 -threads 1 -c:a libopus "$scratch/audio.opus"
-echo "Debian 11 builder verified ($(dpkg --print-architecture), glibc 2.31)"
+echo "Debian 12 builder verified ($(dpkg --print-architecture), glibc 2.36)"

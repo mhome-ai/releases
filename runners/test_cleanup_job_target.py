@@ -33,7 +33,7 @@ class CleanupTest(unittest.TestCase):
 
     def test_all_profiles_and_baselines_removed_but_mount_and_other_volumes_retained(self):
         (self.root / 'CACHEDIR.TAG').write_text(cleanup.SIGNATURE + '\n')
-        for name in ('debian11', 'debug', 'release', 'local-package', 'x86_64-unknown-linux-gnu'):
+        for name in ('debian11', 'debian12', 'debug', 'release', 'local-package', 'x86_64-unknown-linux-gnu'):
             self.cache(name)
         protected = self.base / 'cargo-home'
         protected.mkdir()
@@ -46,8 +46,10 @@ class CleanupTest(unittest.TestCase):
 
     def test_empty_and_interrupted_targets_can_be_cleaned(self):
         (self.root / 'debian11').mkdir()
+        (self.root / 'debian12').mkdir()
         with patch.object(cleanup, 'check_idle'):
             cleanup.clean(self.root)
+            (self.root / 'debian12').mkdir()
             (self.root / 'debug').mkdir()
             (self.root / 'debug' / 'partial').write_text('interrupted')
             cleanup.clean(self.root)
@@ -55,7 +57,7 @@ class CleanupTest(unittest.TestCase):
         self.assertEqual([], list(self.root.iterdir()))
 
     def test_dry_run_and_busy_target_preserve_files(self):
-        target = self.cache('debian11')
+        target = self.cache('debian12')
         with patch.object(cleanup, 'check_idle'):
             cleanup.clean(self.root, dry_run=True)
         with patch.object(cleanup, 'check_idle', side_effect=RuntimeError('busy')):
@@ -64,7 +66,7 @@ class CleanupTest(unittest.TestCase):
         self.assertTrue((target / 'debug' / 'binary').is_file())
 
     def test_unmounted_symlink_source_and_nested_mount_are_rejected_before_deletion(self):
-        target = self.cache('debian11')
+        target = self.cache('debian12')
         with patch.object(cleanup.os.path, 'ismount', return_value=False):
             with self.assertRaisesRegex(RuntimeError, 'dedicated mount'):
                 cleanup.validate(self.root)
