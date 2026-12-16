@@ -220,26 +220,110 @@ test("release scripts do not take a filesystem machine lock", () => {
   assert.doesNotMatch(read("scripts/ci/desktop-release.sh"), /machine-lock|macos-primary|LOCK_NAME/);
 });
 
-test("linux native and install share one Docker host lock", () => {
+test("Linux release workflows use resource-scoped concurrency groups with queue: max", () => {
+  const expected = [
+    {
+      file: ".github/workflows/native-linux-arm64.yaml",
+      labels: '["self-hosted","Linux","ARM64","release-linux-arm64"]',
+      group: "native-linux-release",
+      workSuffix: "linux-arm64",
+    },
+    {
+      file: ".github/workflows/native-linux-amd64.yaml",
+      labels: '["self-hosted","Linux","AMD64","release-linux-amd64"]',
+      group: "native-linux-release",
+      workSuffix: "linux-x64",
+    },
+    {
+      file: ".github/workflows/desktop-linux-arm64.yaml",
+      labels: '["self-hosted","Linux","ARM64","release-linux-arm64"]',
+      group: "desktop-linux-arm64",
+      workSuffix: "linux-arm64",
+    },
+    {
+      file: ".github/workflows/desktop-linux-x64.yaml",
+      labels: '["self-hosted","Linux","AMD64","release-linux-amd64"]',
+      group: "desktop-linux-amd64",
+      workSuffix: "linux-x64",
+    },
+    {
+      file: ".github/workflows/plugin-linux-arm64.yaml",
+      labels: '["self-hosted","Linux","ARM64","release-linux-arm64"]',
+      group: "plugin-linux-arm64",
+      workSuffix: "linux-arm64",
+    },
+    {
+      file: ".github/workflows/plugin-linux-amd64.yaml",
+      labels: '["self-hosted","Linux","AMD64","release-linux-amd64"]',
+      group: "plugin-linux-amd64",
+      workSuffix: "linux-x64",
+    },
+    {
+      file: ".github/workflows/deploy-native-install-script.yaml",
+      labels: '["self-hosted","Linux","ARM64","release-linux-arm64"]',
+      group: "deploy-native-install-script",
+      workSuffix: "install",
+    },
+    {
+      file: ".github/workflows/deploy-meow-compose.yaml",
+      labels: '["self-hosted","Linux","ARM64","release-linux-arm64"]',
+      group: "deploy-meow-compose",
+      workSuffix: "compose",
+    },
+  ];
+  for (const item of expected) {
+    const text = read(item.file);
+    assert.ok(text.includes(`runner_labels: '${item.labels}'`), item.file);
+    assert.match(
+      text,
+      new RegExp(`concurrency:\\s+group: ${item.group}\\s+cancel-in-progress: false\\s+queue: max`),
+      item.file
+    );
+    assert.match(text, new RegExp(`work_suffix: ${item.workSuffix}\\b`), item.file);
+  }
+});
+
+test("Windows release workflows align runner labels with Windows Native verification and scope signing secrets by OS", () => {
   for (const file of [
-    ".github/workflows/native-linux-arm64.yaml",
-    ".github/workflows/native-linux-amd64.yaml",
-    ".github/workflows/deploy-native-install-script.yaml",
-    ".github/workflows/deploy-meow-compose.yaml",
-    ".github/workflows/native-linux-arm64.yaml",
-    ".github/workflows/native-linux-amd64.yaml",
+    ".github/workflows/native-windows.yaml",
+    ".github/workflows/desktop-windows.yaml",
   ]) {
     const text = read(file);
-    assert.match(text, /group: linux-docker-host/, file);
+    assert.ok(
+      text.includes(`runner_labels: '["self-hosted","Windows","X64","win11","rust"]'`),
+      file
+    );
+    assert.match(text, /cancel-in-progress: false\s+queue: max/, file);
+  }
+  const tagged = read(".github/workflows/run-tagged.yaml");
+  assert.match(
+    tagged,
+    /APPLE_CSC_LINK: \$\{\{ \(\(inputs\.channel == 'native' && \(inputs\.work_suffix == 'darwin-arm64' \|\| inputs\.work_suffix == 'darwin-x64'\)\)/
+  );
+  assert.match(
+    tagged,
+    /SSL_COM_USERNAME: \$\{\{ \(inputs\.channel == 'native' \|\| inputs\.channel == 'desktop'\) && inputs\.work_suffix == 'windows' && secrets\.SSL_COM_USERNAME/
+  );
+});
+
+test("Linux runner compose wrappers auto-detect Linux socket GID and allow pre-token builds", () => {
+  for (const arch of ["arm64", "amd64"]) {
+    const script = read(`runners/linux-${arch}/compose.sh`);
+    assert.match(script, /uname -s.*= Linux/);
+    assert.match(script, /stat -c '%g' \/var\/run\/docker\.sock/);
+    assert.match(script, /build\|config/);
   }
 });
 
 test("Linux desktops retain native runner baselines and publish each architecture independently", () => {
-  for (const [arch, label, prefix] of [["arm64", "ARM64", "alr"], ["x64", "AMD64", "alx"]]) {
+  for (const [arch, label, prefix, group] of [
+    ["arm64", "ARM64", "alr", "desktop-linux-arm64"],
+    ["x64", "AMD64", "alx", "desktop-linux-amd64"],
+  ]) {
     const workflow = read(`.github/workflows/desktop-linux-${arch}.yaml`);
     assert.ok(workflow.includes(`${prefix}[0-9]*`));
     assert.ok(workflow.includes(`"Linux","${label}"`));
-    assert.match(workflow, /group: linux-docker-host/);
+    assert.match(workflow, new RegExp(`group: ${group}`));
     assert.match(workflow, /channel: desktop/);
   }
   assert.match(read("runners/desktop-linux/Dockerfile"), /1\.95\.0-bookworm@sha256:/);

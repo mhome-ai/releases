@@ -20,8 +20,9 @@ jobs:
   run:
     uses: ./.github/workflows/run-tagged.yaml
     concurrency:
-      group: linux-docker-host
+      group: desktop-linux-amd64
       cancel-in-progress: false
+      queue: max
     with:
       runner_labels: '["self-hosted","Linux","AMD64","release-linux-amd64"]'
       channel: desktop

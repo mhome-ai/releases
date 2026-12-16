@@ -6,11 +6,9 @@ into this public `mhome-ai/releases` bucket.
 | Directory | Name | Labels | Host |
 |---|---|---|---|
 | `linux-arm64/` | `meow-linux-arm64-runner` | `Linux,ARM64,release-linux-arm64` | Native ARM64 Docker (Apple Silicon or ARM Linux) |
-| `linux-amd64/` | `meow-linux-amd64-runner` | `Linux,AMD64,release-linux-amd64` | amd64 Docker. On Apple Silicon this is Rosetta userspace, not QEMU |
+| `linux-amd64/` | `meow-linux-amd64-runner` | `Linux,AMD64,release-linux-amd64` | Native x86_64 Linux Docker Engine (e.g. `wsl255` native `docker-ce`, preferred), or Apple Silicon Rosetta userspace (never QEMU) |
 
-Both can stay up on the same Apple Silicon Docker host. They use different
-compose projects, labels, and named volumes. Each container mounts the host
-Docker socket and a persistent `~/.ssh` volume for GitHub SSH keys.
+Both can run on separate native hosts (recommended: `linux-arm64` on Apple Silicon and `linux-amd64` on native x86_64 Linux/WSL2 `docker-ce`), or stay up together on the same Apple Silicon Docker host. They use different compose projects, labels, and named volumes. Each container mounts the host Docker socket (`compose.sh` auto-detects `/var/run/docker.sock`'s GID on Linux hosts and leaves macOS Docker Desktop's default `0` untouched) and a persistent `~/.ssh` volume for GitHub SSH keys.
 
 ## Debian 11 compatibility
 
@@ -131,13 +129,13 @@ python3 -B runners/test_cleanup_job_target.py
 python3 -B runners/test_compiler_cache.py
 ```
 
-Put a read key for `baycat`, `integration`, `meowcore-rust`, `agent`, `tiger`,
-`foundation`, `script`, `releases`, and `internal-releases` at
-`id_ed25519` in that volume **before** the first start:
+Put a read key for `baycat`, `pallas-cat`, `integration`, `meowcore-rust`, `releases`,
+`internal-releases`, `agent`, `tiger`, `foundation`, and `script` at
+`id_ed25519` in that volume **after** building the runner image and **before** the first `up`:
 
 ```bash
-./seed-runner-ssh.sh meow-linux-arm64-runner_runner-ssh
-./seed-runner-ssh.sh meow-linux-amd64-runner_runner-ssh
+./compose.sh build
+../seed-runner-ssh.sh meow-linux-amd64-runner_runner-ssh ~/.ssh/id_ed25519_mhome_runner
 ```
 
 The entrypoint clones those repositories into the persistent `~/.mhome` volume if

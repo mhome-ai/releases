@@ -27,11 +27,13 @@ Choose Linux / ARM64, then copy `--token`. When asked which repositories can
 use the runner, pick **All repositories**. Tokens expire in about an hour and
 are only needed the first time the Docker volume has no `.runner` file.
 
-Put a GitHub SSH read key for `baycat`, `integration`, `meowcore-rust`, `agent`,
-`tiger`, `foundation`, `script`, and `releases` in
-the `runner-ssh` volume (`id_ed25519`) before the first start:
+Build the image first (no `.env` required for `build`), then seed a GitHub SSH
+read key for `baycat`, `pallas-cat`, `integration`, `meowcore-rust`, `releases`,
+`internal-releases`, `agent`, `tiger`, `foundation`, and `script` into the
+`runner-ssh` volume (`id_ed25519`) before the first `up`:
 
 ```bash
+./compose.sh build
 ../seed-runner-ssh.sh meow-linux-arm64-runner_runner-ssh
 ```
 
@@ -71,6 +73,8 @@ runs-on: [self-hosted, Linux, ARM64, release-linux-arm64]
 ```
 
 Tag `nlrX.Y.Z` on `mhome-ai/releases` builds and promotes only this
-architecture. `linux-x64` uses `nlx` and `release-linux-amd64`. Linux native,
-Docker, and install jobs share the `linux-docker-host` concurrency group so they
-do not compile on this Docker host at the same time.
+architecture. `linux-x64` uses `nlx` and `release-linux-amd64`. Linux native
+ARM64 and AMD64 share the `native-linux-release` concurrency group so
+`mhomeai/meow-host` multi-arch manifest promotion remains serialized, while
+Linux desktop, plugin, install, and compose jobs use independent per-target
+queues with `queue: max`.

@@ -24,8 +24,9 @@ jobs:
   run:
     uses: ./.github/workflows/run-tagged-plugin.yaml
     concurrency:
-      group: linux-docker-host
+      group: plugin-linux-amd64
       cancel-in-progress: false
+      queue: max
     with:
       runner_labels: '["self-hosted","Linux","AMD64","release-linux-amd64"]'
       channel: plugin

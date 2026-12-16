@@ -26,8 +26,9 @@ jobs:
     concurrency:
       group: native-runtime-stable-windows
       cancel-in-progress: false
+      queue: max
     with:
-      runner_labels: '["self-hosted","Windows","X64"]'
+      runner_labels: '["self-hosted","Windows","X64","win11","rust"]'
       channel: native
       tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
       initialize_catalog: ${{ github.event_name == 'workflow_dispatch' && inputs.initialize_catalog || false }}

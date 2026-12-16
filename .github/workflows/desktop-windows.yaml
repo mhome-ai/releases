@@ -22,8 +22,9 @@ jobs:
     concurrency:
       group: desktop-release
       cancel-in-progress: false
+      queue: max
     with:
-      runner_labels: '["self-hosted","Windows","X64"]'
+      runner_labels: '["self-hosted","Windows","X64","win11","rust"]'
       channel: desktop
       tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
       work_suffix: windows

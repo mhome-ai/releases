@@ -10,9 +10,14 @@ failure behavior and preserved data.
 The ARM sibling is `../linux-arm64/`. Both containers can stay up at once;
 they use different compose projects, labels, and named volumes.
 
-On Apple Silicon this is amd64 **userspace** via Docker Desktop Rosetta,
-not a real amd64 kernel and not QEMU. Enable **Use Rosetta for x86_64/amd64
-emulation on Apple Silicon**. Do not use this compose file without Rosetta.
+Native x86_64 Linux hosts (such as WSL2 Ubuntu with native Linux `docker-ce`)
+run this container directly without emulation. `compose.sh` auto-detects
+`/var/run/docker.sock`'s GID on Linux hosts.
+
+When hosted on Apple Silicon instead, this is amd64 **userspace** via Docker
+Desktop Rosetta, not a real amd64 kernel and not QEMU. Enable **Use Rosetta
+for x86_64/amd64 emulation on Apple Silicon**. Do not use this compose file
+without Rosetta on ARM hosts.
 
 With Colima, enable Rosetta on the `vz` VM instead. Confirm there are no active
 Docker jobs or containers before restarting that VM:
@@ -46,12 +51,14 @@ which repositories can use the runner, pick **All repositories**. Tokens expire
 in about an hour and are only needed the first time the Docker volume has no
 `.runner` file.
 
-Put a GitHub SSH read key for `baycat`, `integration`, `meowcore-rust`, `agent`,
-`tiger`, `foundation`, `script`, and `releases` in
-the `runner-ssh` volume (`id_ed25519`) before the first start:
+Build the image first (no `.env` required for `build`), then seed a GitHub SSH
+read key for `baycat`, `pallas-cat`, `integration`, `meowcore-rust`, `releases`,
+`internal-releases`, `agent`, `tiger`, `foundation`, and `script` into the
+`runner-ssh` volume (`id_ed25519`) before the first `up`:
 
 ```bash
-../seed-runner-ssh.sh meow-linux-amd64-runner_runner-ssh
+./compose.sh build
+../seed-runner-ssh.sh meow-linux-amd64-runner_runner-ssh ~/.ssh/id_ed25519_mhome_runner
 ```
 
 The entrypoint clones those repositories into `~/.mhome` if they are missing.
@@ -90,6 +97,8 @@ runs-on: [self-hosted, Linux, AMD64, release-linux-amd64]
 ```
 
 Tag `nlxX.Y.Z` on `mhome-ai/releases` builds and promotes only this
-architecture. `linux-arm64` uses `nlr` and `release-linux-arm64`. Linux native,
-Docker, and install jobs share the `linux-docker-host` concurrency group so they
-do not compile on this Docker host at the same time.
+architecture. `linux-arm64` uses `nlr` and `release-linux-arm64`. Linux native
+ARM64 and AMD64 share the `native-linux-release` concurrency group so
+`mhomeai/meow-host` multi-arch manifest promotion remains serialized, while
+Linux desktop, plugin, install, and compose jobs use independent per-target
+queues with `queue: max`.
