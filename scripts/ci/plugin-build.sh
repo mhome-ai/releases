@@ -3,7 +3,6 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/plugin-context.sh" "$@"
 source "$HERE/lib.sh"
-if [[ "$WORK_SUFFIX" = windows-x64 ]]; then prepare_windows_shell; fi
 read_product_tag "${RELEASE_TAG:?}"
 case "$PRODUCT_CHANNEL" in plugin) ;; *) fail "Expected a Plugin release" ;; esac
 # This stage runs on the existing trusted self-hosted release runner. Signing

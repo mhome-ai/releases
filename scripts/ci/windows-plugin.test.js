@@ -21,6 +21,11 @@ test("Windows Plugin tags select an isolated runner and sign only in the publish
   const script = fs.readFileSync(path.join(__dirname, "sign-windows-plugin.ps1"), "utf8");
   assert.doesNotMatch(script, /\$env:SSL_COM/);
   assert.match(script, /TimeStamperCertificate/);
+  const publishScript = fs.readFileSync(path.join(__dirname, "plugin-release.sh"), "utf8");
+  assert.match(publishScript, /require_cmd java\.exe pwsh python\.exe/);
+  const context = fs.readFileSync(path.join(__dirname, "plugin-context.sh"), "utf8");
+  assert.match(context, /windows-x64[\s\S]*PATH="\/c\/Windows\/System32:/);
+  assert.doesNotMatch(script + publishScript, /ExecutionPolicy/i);
 });
 
 test("signer passes values in-process and suppresses vendor output", (t) => {
@@ -32,9 +37,9 @@ test("signer passes values in-process and suppresses vendor output", (t) => {
     'String[] expected={"sign","-username=fixture","-password=dummy %!& password","-credential_id=id","-totp_secret=dummy","-input_file_path=Test File.exe","-override"};\n' +
     'if (!java.util.Arrays.equals(args,expected)) System.exit(22);\n' +
     'System.out.println("not logged"); System.err.println("not logged"); }}');
-  const compile = spawnSync("javac", ["-d", work, source], {encoding:"utf8"});
+  const compile = spawnSync("javac", ["-proc:none", "--release", "11", "-d", work, source, path.join(__dirname, "SignWindowsPlugin.java")], {encoding:"utf8"});
   assert.equal(compile.status, 0, compile.stderr);
-  const result = spawnSync("java", ["--class-path", work, path.join(__dirname,"SignWindowsPlugin.java"),"Test File.exe"], {
+  const result = spawnSync("java", ["--class-path", work, "SignWindowsPlugin","Test File.exe"], {
     encoding:"utf8",
     env:{...process.env,SSL_COM_USERNAME:"fixture",SSL_COM_PASSWORD:"dummy %!& password",SSL_COM_CREDENTIAL_ID:"id",SSL_COM_TOTP_SECRET:"dummy"},
   });

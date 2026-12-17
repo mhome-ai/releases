@@ -3,13 +3,12 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/plugin-context.sh" "$@"
 source "$HERE/lib.sh"
-if [[ "$WORK_SUFFIX" = windows-x64 ]]; then prepare_windows_shell; fi
 read_product_tag "${RELEASE_TAG:?RELEASE_TAG is required}"
 [ "$PRODUCT_CHANNEL" = plugin ] || fail "Expected a Plugin Native release tag"
 require_mhome_clone integration
 require_mhome_clone releases
 require_cmd git node npm gh curl minisign aws
-if [[ "$WORK_SUFFIX" = windows-x64 ]]; then require_cmd java.exe powershell.exe python.exe; else require_cmd python3; fi
+if [[ "$WORK_SUFFIX" = windows-x64 ]]; then require_cmd java.exe pwsh python.exe; else require_cmd python3; fi
 repo="${GITHUB_REPOSITORY:-mhome-ai/releases}"
 [ -n "${GH_TOKEN:-}" ] || fail "GH_TOKEN is required"
 [ -n "${PLUGIN_PUBLISH_ROLE_ARN:-}" ] || fail "Missing PLUGIN_PUBLISH_ROLE_ARN"

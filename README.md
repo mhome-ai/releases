@@ -217,7 +217,9 @@ node --test scripts/ci/matter-release.test.js scripts/ci/workflow-contract.test.
 
 ## Plugin 独立发布
 
-`plugin` 从 `~/.mhome/integration` 的 annotated `tYYYYMMDD-NN` 取源码，使用 `pnmr/pnmx/pnlr/pnlx` 发布 Native 包。这个 `t` 由 Integration 的 Plugin 源码 `r` 检查通过后创建。平台 Native 继续从 Baycat 构建。Plugin workflow 不编译 Baycat 或 MeowCore 源码。
+`plugin` 从 `~/.mhome/integration` 的 annotated `tYYYYMMDD-NN` 取源码，使用 `pnmr/pnmx/pnlr/pnlx/pnw` 发布 Native 包。这个 `t` 由 Integration 的 Plugin 源码 `r` 检查通过后创建。平台 Native 继续从 Baycat 构建。Plugin workflow 不编译 Baycat 或 MeowCore 源码。
+
+Windows x64 单独使用 `plugin-windows.yaml` 和 `pnwYYYYMMDD-NN`，只更新 `windows-x64` 的官方插件目录。首次初始化需显式选择 `initialize_catalog` 并确认该平台目录为空。Windows runner 使用 Git Bash、PowerShell 7、Python、MSVC、Java 和带 JDK 的 CodeSignTool。构建和就绪检查不读取签名凭据，发布阶段对主程序签名并校验时间戳。社区插件和第三方开发套件的平台范围保持不变。
 
 首次运行需要准备官方 integration 仓库、runner 只读凭据、`PLUGIN_PUBLISH_ROLE_ARN` 和 `PLUGIN_CATALOG_PRIVATE_KEY_B64`；Plugin 使用独立签名密钥，公钥已同步安装器，secret 和 S3 写权限独立。Plugin role 只写 `plugins/*/releases/*` 与 `plugins/stable/*`。版本清单地址为 `https://install.mhome.ai/plugins/<id>/releases/<version>/<platform>/manifest.bundle.json`，每个 Plugin 的版本独立保留。先上传不可变版本清单，再推广 `https://install.mhome.ai/plugins/stable/<platform>/catalog.bundle.json` 最新索引；不归档 S3 聚合历史 catalog。同版本重试复用原始签名文件，不覆盖旧版内容。首次部署先发布平台 Native，再发布 Plugin Native。Linux Node 装进 Baycat 的统一 Host 容器，不再单独发布家电镜像。
 
@@ -460,10 +462,11 @@ jobs remain self-hosted.
 
 `platform-check.yaml` is a manual, read-only check of fixed Dev profile roots.
 The workspace `scripts/repo-check-platform.sh` previews or dispatches it for Linux
-ARM64/x64. It runs the existing Integration quality gate and Baycat Linux packaging
-helper tests, verifies exact t-tag/full-SHA inputs and derived Core/Agent pins,
-then cleans its detached sources. It neither publishes nor gates Mac Dev beta.
-Windows has no complete runnable check yet. Formal release checks are unchanged.
+ARM64/x64 and Windows x64. It verifies exact t-tag/full-SHA inputs and derived
+Core/Agent pins, runs the Integration quality gate and Baycat packaging helper
+tests, then cleans its detached sources. Windows also runs the Host, Host Auth
+and Runtime Manager tests on MSVC. These checks do not publish, gate Mac Dev
+beta or replace signed Windows Native acceptance.
 
 ## ESP Plugin firmware
 

@@ -14,3 +14,9 @@ while IFS= read -r line; do
   esac
 done <<< "$plugin_invocation_values"
 unset plugin_invocation_values line
+
+# System32 provides bsdtar. Git Bash's GNU tar interprets Windows drive
+# letters as hostnames. Each Plugin step runs in a fresh shell.
+if [[ "$WORK_SUFFIX" = windows-x64 ]]; then
+  export PATH="/c/Windows/System32:$PATH"
+fi

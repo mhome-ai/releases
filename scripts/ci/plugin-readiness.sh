@@ -3,7 +3,6 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/plugin-context.sh" "$@"
 source "$HERE/lib.sh"
-if [[ "$WORK_SUFFIX" = windows-x64 ]]; then prepare_windows_shell; fi
 read_product_tag "$RELEASE_TAG"
 for name in SSL_COM_USERNAME SSL_COM_PASSWORD SSL_COM_CREDENTIAL_ID SSL_COM_TOTP_SECRET PLUGIN_CATALOG_PRIVATE_KEY_B64 APPLE_CSC_LINK APPLE_CSC_KEY_PASSWORD GH_TOKEN GITHUB_TOKEN; do
   [ -z "${!name:-}" ] || fail "Unexpected publisher credential in readiness step: $name"
