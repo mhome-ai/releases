@@ -38,6 +38,7 @@ function setup(t) {
   const baycat = repo("baycat", "t20261127-01", {
     ".gitignore": "/build/\n",
     "scripts/release/check-foundation-pins.js": "process.exit(0);\n",
+    "scripts/release/windows/fixture.test.js": "// Windows",
     "scripts/release/linux/fixture.test.js": "// fixture, not executed\n",
     "release/sources/dependencies.json": JSON.stringify({ sources: { meowcoreRust: { commit: core.commit, version: "1.0.0" } } }),
   });
@@ -103,12 +104,12 @@ for (const failure of ["baycat-sha", "integration-sha", "command", "missing-clon
   else assert.equal(fs.existsSync(work), false);
 });
 
-test("invalid profiles and Windows never create source work", () => {
+test("invalid profiles and unsupported targets never create source work", () => {
   assert.throws(() => validateProfile({ schemaVersion: 1, roots: { baycat: null, integration: null } }), /requires/);
   assert.throws(() => runChecks({ profile: { schemaVersion: 1, roots: {
     baycat: { tag: "t20261127-01", commit: "a".repeat(40) },
     integration: { tag: "t20261127-02", commit: "b".repeat(40) },
-  } }, platform: "windows-x64" }), /not verified/);
+  } }, platform: "windows-arm64" }), /not supported/);
 });
 
 test("independent checks admit a fixed t on a publication branch before main synchronization", (t) => {
@@ -127,5 +128,18 @@ test("independent checks admit a fixed t on a publication branch before main syn
   const result = runChecks({ ...fixture, platform: "linux-x64", run: () => { checks++; } });
   assert.equal(checks, 4);
   assert.equal(result.profile.roots.integration.commit, commit);
+  assert.equal(fs.existsSync(fixture.work), false);
+});
+
+test("Windows runs the packaged Host suites and the pinned MSVC Plugin gate", (t) => {
+  const fixture = setup(t);
+  git(path.join(fixture.home, ".mhome/meowcore-rust"), "config", "--local", "core.sshCommand", "ssh -i fixture");
+  const calls = [];
+  runChecks({ ...fixture, platform: "windows-x64", run: (command, args, opts) => calls.push({ command, args, opts }) });
+  assert.equal(calls.length, 5);
+  assert.ok(calls[1].args[1].endsWith(path.join("windows", "fixture.test.js")));
+  assert.ok(calls[3].args.includes("meowhost") && calls[3].args.includes("runtime-manager"));
+  assert.deepEqual(calls[4].args, ["scripts/test/check.js", "--expect-target", "x86_64-pc-windows-msvc"]);
+  assert.equal(calls[4].opts.env.GIT_SSH_COMMAND, "ssh -i fixture");
   assert.equal(fs.existsSync(fixture.work), false);
 });

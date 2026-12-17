@@ -63,14 +63,14 @@ function resolveProductTag(ref) {
       withPallas: false, withMeowcore: false,
     });
   }
-  const plugin = /^(pnmr|pnmx|pnlr|pnlx)(\d{8}-\d{2}|\d{14}|\d+\.\d+\.\d+)$/.exec(tag);
+  const plugin = /^(pnmr|pnmx|pnlr|pnlx|pnw)(\d{8}-\d{2}|\d{14}|\d+\.\d+\.\d+)$/.exec(tag);
   if (plugin) {
     return attemptRelease(
       tag,
       plugin[1],
       plugin[2],
       "plugin",
-      NATIVE_PREFIXES[plugin[1].slice(1)],
+      plugin[1] === "pnw" ? "windows-x64" : NATIVE_PREFIXES[plugin[1].slice(1)],
       { withPallas: false, withMeowcore: false }
     );
   }

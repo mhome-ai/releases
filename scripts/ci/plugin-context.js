@@ -5,6 +5,7 @@ const {execFileSync}=require('node:child_process');
 const {resolveProductTag}=require('./resolve-product-tag');
 function readContext(file,home=os.homedir()) {
   if(!path.isAbsolute(file||''))throw new Error('Absolute Plugin invocation file required');
+  file=path.normalize(file);
   const c=JSON.parse(fs.readFileSync(file)),p=resolveProductTag(c.tag);
   if(c.schemaVersion!==1||p.channel!=='plugin'||c.channel!=='plugin'||c.workSuffix!==p.platform||typeof c.initializeCatalog!=='boolean'||
       path.dirname(c.root)!==path.join(home,'.mhome/work')||file!==path.join(c.root,'plugin-context.json')||!/^\d+-[a-z0-9-]+-\d+$/.test(path.basename(c.root))||

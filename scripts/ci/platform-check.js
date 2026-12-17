@@ -13,6 +13,7 @@ const { cleanupReleaseSources } = require("./cleanup-release-sources");
 const TARGETS = {
   "linux-arm64": "aarch64-unknown-linux-gnu",
   "linux-x64": "x86_64-unknown-linux-gnu",
+  "windows-x64": "x86_64-pc-windows-msvc",
 };
 
 function validateProfile(profile) {
@@ -31,7 +32,7 @@ function validateProfile(profile) {
 function runChecks({ profile, platform, workId, home = os.homedir(), run = execFileSync, onPrepared = () => {} }) {
   validateProfile(profile);
   if (!Object.hasOwn(TARGETS, platform)) {
-    throw new Error(`Platform ${platform} is not supported by this check; Windows has no configured runner/full Plugin gate and is not verified`);
+    throw new Error(`Platform ${platform} is not supported by this check`);
   }
   if (!/^platform-check-[a-zA-Z0-9_-]+$/.test(workId || "")) throw new Error("Invalid platform check work identity");
   const work = path.join(home, ".mhome/work", workId);
@@ -51,14 +52,30 @@ function runChecks({ profile, platform, workId, home = os.homedir(), run = execF
       if (actual !== pin.commit) throw new Error(`${name} ${pin.tag} is ${actual}, profile requires ${pin.commit}`);
       console.log(`Checking ${platform}: ${name} ${pin.tag} at ${actual}`);
     }
-    const check = (command, args, cwd) => run(command, args, { cwd, stdio: "inherit" });
-    check("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], sources.baycat_dir);
-    const directory = path.join(sources.baycat_dir, "scripts/release/linux");
+    const windows = platform === "windows-x64";
+    const check = (command, args, cwd, env = process.env) => run(command, args, { cwd, env, stdio: "inherit" });
+    const npm = (cwd) => {
+      const args = ["ci", "--ignore-scripts", "--no-audit", "--no-fund"];
+      if (windows) check(process.execPath, [path.join(path.dirname(process.execPath), "node_modules/npm/bin/npm-cli.js"), ...args], cwd);
+      else check("npm", args, cwd);
+    };
+    npm(sources.baycat_dir);
+    const directory = path.join(sources.baycat_dir, "scripts/release", windows ? "windows" : "linux");
     const tests = fs.readdirSync(directory).filter((name) => name.endsWith(".test.js")).sort();
-    if (!tests.length) throw new Error("Pinned Baycat has no Linux packaging helper tests");
+    if (!tests.length) throw new Error("Pinned Baycat has no packaging helper tests for " + platform);
     check(process.execPath, ["--test", ...tests.map((name) => path.join(directory, name))], sources.baycat_dir);
-    check("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], plugins.plugin_dir);
-    check("bash", ["scripts/release/quality-gate.sh", "--expect-target", TARGETS[platform]], plugins.plugin_dir);
+    npm(plugins.plugin_dir);
+    if (windows) {
+      check("cargo", ["test", "--locked", "--profile", "local-package", "--target", TARGETS[platform],
+        "-p", "host-auth", "-p", "meowhost", "-p", "runtime-manager", "--", "--test-threads=4"], sources.baycat_dir);
+      const ssh = execFileSync("git", ["-C", path.join(home, ".mhome/meowcore-rust"), "config", "--local", "--get", "core.sshCommand"],
+        { encoding: "utf8" }).trim();
+      if (!ssh) throw new Error("Windows runner is missing its Core deploy key configuration");
+      check(process.execPath, ["scripts/test/check.js", "--expect-target", TARGETS[platform]], plugins.plugin_dir,
+        { ...process.env, GIT_SSH_COMMAND: ssh });
+    } else {
+      check("bash", ["scripts/release/quality-gate.sh", "--expect-target", TARGETS[platform]], plugins.plugin_dir);
+    }
     return { platform, profile, core: sources.meowcore_dir && JSON.parse(
       fs.readFileSync(path.join(sources.baycat_dir, "release/sources/dependencies.json"), "utf8")
     ).sources.meowcoreRust.commit, agent: sources.agent_revision };

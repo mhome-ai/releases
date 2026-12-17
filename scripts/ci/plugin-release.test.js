@@ -9,6 +9,7 @@ test("plugin tags use independent source and release channels", () => {
     ["pnmx", "darwin-x64"],
     ["pnlr", "linux-arm64"],
     ["pnlx", "linux-x64"],
+    ["pnw", "windows-x64"],
   ]) {
     const result = resolveProductTag(`${prefix}20261001-01`);
     assert.equal(result.channel, "plugin");

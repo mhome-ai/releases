@@ -1,0 +1,37 @@
+name: Release plugins windows-x64
+
+on:
+  push:
+    tags:
+      - "pnw[0-9]*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Product tag, for example pnw20261001-01"
+        required: true
+        type: string
+      initialize_catalog:
+        description: "Initialize a missing Plugin Catalog"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  id-token: write
+  packages: write
+
+jobs:
+  run:
+    uses: ./.github/workflows/run-tagged-plugin.yaml
+    concurrency:
+      group: plugin-windows
+      cancel-in-progress: false
+      queue: max
+    with:
+      runner_labels: '["self-hosted","Windows","X64","win11","rust"]'
+      channel: plugin
+      tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      initialize_catalog: ${{ github.event_name == 'workflow_dispatch' && inputs.initialize_catalog || false }}
+      orchestrator_ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || '' }}
+      work_suffix: windows-x64
+    secrets: inherit

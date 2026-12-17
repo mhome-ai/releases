@@ -3,16 +3,19 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/plugin-context.sh" "$@"
 source "$HERE/lib.sh"
+if [[ "$WORK_SUFFIX" = windows-x64 ]]; then prepare_windows_shell; fi
 read_product_tag "${RELEASE_TAG:?RELEASE_TAG is required}"
 [ "$PRODUCT_CHANNEL" = plugin ] || fail "Expected a Plugin Native release tag"
 require_mhome_clone integration
 require_mhome_clone releases
-require_cmd git node npm gh curl minisign python3 aws
+require_cmd git node npm gh curl minisign aws
+if [[ "$WORK_SUFFIX" = windows-x64 ]]; then require_cmd java.exe powershell.exe python.exe; else require_cmd python3; fi
 repo="${GITHUB_REPOSITORY:-mhome-ai/releases}"
 [ -n "${GH_TOKEN:-}" ] || fail "GH_TOKEN is required"
 [ -n "${PLUGIN_PUBLISH_ROLE_ARN:-}" ] || fail "Missing PLUGIN_PUBLISH_ROLE_ARN"
 
 cleanup() {
+  cd "$HOME" || return 1
   if [ -n "${PLUGIN_DIR:-}" ]; then rm -f "$PLUGIN_DIR/build/plugin-catalog/catalog.key"; fi
   if [ "${SIGNING_KEYCHAIN:-}" = 1 ]; then bash "$CI_ROOT/macos-signing-keychain.sh" release plugin-native || true; fi
   cleanup_worktree || echo "::warning::Plugin source cleanup failed for $WORK_ROOT"
@@ -70,6 +73,7 @@ else
     fail "Build artifact lacks its verified Catalog baseline"
   fi
   [ -n "${PLUGIN_CATALOG_PRIVATE_KEY_B64:-}" ] || fail "Missing PLUGIN_CATALOG_PRIVATE_KEY_B64"
+  signer_args=()
   case "$PRODUCT_PLATFORM" in
     darwin-*)
       require_cmd codesign security cc
@@ -77,9 +81,12 @@ else
       bash "$CI_ROOT/macos-signing-keychain.sh" acquire plugin-native
       ;;
     linux-*) ;;
+    windows-x64)
+      signer_args=(--windows-signer "$(cygpath -m "$CI_ROOT/sign-windows-plugin.ps1")")
+      ;;
     *) fail "Unsupported plugin platform: $PRODUCT_PLATFORM" ;;
   esac
-  node scripts/release/native/package.js --target "$PRODUCT_PLATFORM" --output "$assets_dir" --mode release --phase publish ${previous_args[@]+"${previous_args[@]}"}
+  node scripts/release/native/package.js --target "$PRODUCT_PLATFORM" --output "$assets_dir" --mode release --phase publish ${signer_args[@]+"${signer_args[@]}"} ${previous_args[@]+"${previous_args[@]}"}
   node scripts/release/generate-catalog.js \
     --platform "$PRODUCT_PLATFORM" --version "$PRODUCT_VERSION" --tag "$PRODUCT_RELEASE_TAG" \
     --repository "$repo" --source-repository mhome-ai/integration --source-revision "$PLUGIN_REVISION" \

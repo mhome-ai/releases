@@ -29,6 +29,13 @@ jobs:
     runs-on: ${{ fromJSON(inputs.runner_labels) }}
     timeout-minutes: 480
     steps:
+      - name: Select Git Bash and confirm the MSVC runner
+        if: inputs.work_suffix == 'windows-x64'
+        shell: cmd
+        run: |
+          if not exist "%ProgramFiles%\Git\bin\bash.exe" exit /b 1
+          echo %ProgramFiles%\Git\bin>>"%GITHUB_PATH%"
+          rustc -vV | findstr /X /C:"host: x86_64-pc-windows-msvc" || exit /b 1
       - name: Prepare frozen orchestrator
         shell: bash
         run: |
@@ -43,8 +50,8 @@ jobs:
           channel="$(node -p 'JSON.parse(process.argv[1]).channel' "$input_json")"
           suffix="$(node -p 'JSON.parse(process.argv[1]).work_suffix' "$input_json")"
           orchestrator="$(node -p 'JSON.parse(process.argv[1]).orchestrator_ref' "$input_json")"
-          [[ "$tag" =~ ^(pnmr|pnmx|pnlr|pnlx)[0-9]{8}-[0-9]{2}$ && "$channel" = plugin ]]
-          [[ "$suffix" =~ ^(darwin|linux)-(arm64|x64)$ ]]
+          [[ "$tag" =~ ^(pnmr|pnmx|pnlr|pnlx|pnw)[0-9]{8}-[0-9]{2}$ && "$channel" = plugin ]]
+          [[ "$suffix" =~ ^((darwin|linux)-(arm64|x64)|windows-x64)$ ]]
           [[ -z "$orchestrator" || "$orchestrator" =~ ^[0-9a-f]{40}$ ]]
           releases="$HOME/.mhome/releases"
           test -e "$releases/.git" || { echo 'Provision ~/.mhome/releases' >&2; exit 1; }
@@ -60,7 +67,8 @@ jobs:
           git -C "$releases" worktree add --detach "$work/releases" "$orchestrator"
           test -f "$work/releases/scripts/ci/plugin-context.js" || { echo 'Rerun historical tags with their frozen workflow ref' >&2; exit 1; }
           node - "$work" "$input_json" "$orchestrator" <<'JS'
-          const [root,raw,orchestrator]=process.argv.slice(2),input=JSON.parse(raw);
+          const [work,raw,orchestrator]=process.argv.slice(2),input=JSON.parse(raw);
+          const root=require("node:path").resolve(work);
           const value={schemaVersion:1,root,orchestrator,tag:input.tag,channel:input.channel,workSuffix:input.work_suffix,initializeCatalog:input.initialize_catalog};
           require('node:fs').writeFileSync(root+'/plugin-context.json',JSON.stringify(value,null,2)+'\n');
           require(root+'/releases/scripts/ci/plugin-context').readContext(root+'/plugin-context.json');
@@ -73,7 +81,7 @@ jobs:
           MEOW_SUFFIX_JSON
           )"
           suffix="$(node -p 'JSON.parse(process.argv[1])' "$suffix_json")"
-          [[ "$suffix" =~ ^(darwin|linux)-(arm64|x64)$ ]] || exit 1
+          [[ "$suffix" =~ ^((darwin|linux)-(arm64|x64)|windows-x64)$ ]] || exit 1
           work="$HOME/.mhome/work/${GITHUB_RUN_ID}-${suffix}-${GITHUB_RUN_ATTEMPT}"
           bash "$work/releases/scripts/ci/plugin-build.sh" --context "$work/plugin-context.json"
       - name: Verify frozen platform readiness
@@ -86,7 +94,7 @@ jobs:
           MEOW_SUFFIX_JSON
           )"
           suffix="$(node -p 'JSON.parse(process.argv[1])' "$suffix_json")"
-          [[ "$suffix" =~ ^(darwin|linux)-(arm64|x64)$ ]] || exit 1
+          [[ "$suffix" =~ ^((darwin|linux)-(arm64|x64)|windows-x64)$ ]] || exit 1
           work="$HOME/.mhome/work/${GITHUB_RUN_ID}-${suffix}-${GITHUB_RUN_ATTEMPT}"
           bash "$work/releases/scripts/ci/plugin-readiness.sh" --context "$work/plugin-context.json"
       - name: Verify, sign and publish frozen artifacts
@@ -95,15 +103,19 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PLUGIN_PUBLISH_ROLE_ARN: ${{ vars.PLUGIN_PUBLISH_ROLE_ARN }}
           PLUGIN_CATALOG_PRIVATE_KEY_B64: ${{ secrets.PLUGIN_CATALOG_PRIVATE_KEY_B64 }}
-          APPLE_CSC_LINK: ${{ inputs.channel == 'plugin' && secrets.APPLE_CSC_LINK || '' }}
-          APPLE_CSC_KEY_PASSWORD: ${{ inputs.channel == 'plugin' && secrets.APPLE_CSC_KEY_PASSWORD || '' }}
+          APPLE_CSC_LINK: ${{ startsWith(inputs.work_suffix, 'darwin-') && secrets.APPLE_CSC_LINK || '' }}
+          APPLE_CSC_KEY_PASSWORD: ${{ startsWith(inputs.work_suffix, 'darwin-') && secrets.APPLE_CSC_KEY_PASSWORD || '' }}
+          SSL_COM_USERNAME: ${{ inputs.work_suffix == 'windows-x64' && secrets.SSL_COM_USERNAME || '' }}
+          SSL_COM_PASSWORD: ${{ inputs.work_suffix == 'windows-x64' && secrets.SSL_COM_PASSWORD || '' }}
+          SSL_COM_CREDENTIAL_ID: ${{ inputs.work_suffix == 'windows-x64' && secrets.SSL_COM_CREDENTIAL_ID || '' }}
+          SSL_COM_TOTP_SECRET: ${{ inputs.work_suffix == 'windows-x64' && secrets.SSL_COM_TOTP_SECRET || '' }}
         run: |
           suffix_json="$(cat <<'MEOW_SUFFIX_JSON'
           ${{ toJSON(inputs.work_suffix) }}
           MEOW_SUFFIX_JSON
           )"
           suffix="$(node -p 'JSON.parse(process.argv[1])' "$suffix_json")"
-          [[ "$suffix" =~ ^(darwin|linux)-(arm64|x64)$ ]] || exit 1
+          [[ "$suffix" =~ ^((darwin|linux)-(arm64|x64)|windows-x64)$ ]] || exit 1
           work="$HOME/.mhome/work/${GITHUB_RUN_ID}-${suffix}-${GITHUB_RUN_ATTEMPT}"
           bash "$work/releases/scripts/ci/plugin-release.sh" --context "$work/plugin-context.json"
       - name: Clean release worktrees and build artifacts
@@ -118,7 +130,7 @@ jobs:
           MEOW_SUFFIX_JSON
           )"
           suffix="$(node -p 'JSON.parse(process.argv[1])' "$suffix_json")"
-          [[ "$suffix" =~ ^(darwin|linux)-(arm64|x64)$ ]] || exit 1
+          [[ "$suffix" =~ ^((darwin|linux)-(arm64|x64)|windows-x64)$ ]] || exit 1
           work="$HOME/.mhome/work/${GITHUB_RUN_ID}-${suffix}-${GITHUB_RUN_ATTEMPT}"
           if [ -e "$work/releases/.git" ]; then
             node "$work/releases/scripts/ci/cleanup-release-sources.js" "$work"

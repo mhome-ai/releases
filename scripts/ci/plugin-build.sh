@@ -3,16 +3,18 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/plugin-context.sh" "$@"
 source "$HERE/lib.sh"
+if [[ "$WORK_SUFFIX" = windows-x64 ]]; then prepare_windows_shell; fi
 read_product_tag "${RELEASE_TAG:?}"
 case "$PRODUCT_CHANNEL" in plugin) ;; *) fail "Expected a Plugin release" ;; esac
 # This stage runs on the existing trusted self-hosted release runner. Signing
 # secrets are injected only into the subsequent publish step, not this shell.
-for name in PLUGIN_CATALOG_PRIVATE_KEY_B64 APPLE_CSC_LINK APPLE_CSC_KEY_PASSWORD AWS_SECRET_ACCESS_KEY; do
+for name in SSL_COM_USERNAME SSL_COM_PASSWORD SSL_COM_CREDENTIAL_ID SSL_COM_TOTP_SECRET PLUGIN_CATALOG_PRIVATE_KEY_B64 APPLE_CSC_LINK APPLE_CSC_KEY_PASSWORD AWS_SECRET_ACCESS_KEY; do
   [ -z "${!name:-}" ] || fail "Publisher secret present in Plugin build stage: $name"
 done
 handoff="${PLUGIN_HANDOFF:?PLUGIN_HANDOFF is required}"
 [ -z "${WORK_SUFFIX:-}" ] || [ "$PRODUCT_PLATFORM" = "$WORK_SUFFIX" ] || fail "Plugin tag does not match this runner target"
 cleanup() {
+  cd "$HOME" || return 1
   # Keep the orchestrator and handoff for the next step on the same runner.
   # The workflow owns final cleanup, including after build failures.
   local directory="$WORK_ROOT/integration"
@@ -29,7 +31,14 @@ done < "$prepared"
 rm -f "$prepared"
 cd "${PLUGIN_DIR:?}"
 npm ci --ignore-scripts
-bash scripts/release/quality-gate.sh
+if [[ "$WORK_SUFFIX" = windows-x64 ]]; then
+  ssh_command="$(git -C "$MHOME/meowcore-rust" config --local --get core.sshCommand)"
+  [ -n "$ssh_command" ] || fail "Missing Core deploy key configuration"
+  export GIT_SSH_COMMAND="$ssh_command"
+  bash scripts/release/quality-gate.sh --expect-target x86_64-pc-windows-msvc
+else
+  bash scripts/release/quality-gate.sh
+fi
 mkdir -p "$handoff/assets"
 url="${INSTALL_DISTRIBUTION_BASE_URL}/plugins/stable/$PRODUCT_PLATFORM/catalog.bundle.json"
 status="$(curl --location --silent --show-error --retry 8 --retry-all-errors --connect-timeout 15 --max-time 120 --output "$handoff/previous.bundle.json" --write-out '%{http_code}' "$url")"
