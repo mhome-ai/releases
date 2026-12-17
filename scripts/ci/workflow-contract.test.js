@@ -65,6 +65,7 @@ test("optional platform checks are manual/read-only, pinned and cancellation-cle
   assert.doesNotMatch(workflow, /secrets\.|: write|^\s+env:/m);
   assert.match(workflow, /release-linux-amd64/);
   assert.match(workflow, /release-linux-arm64/);
+  assert.match(workflow, /if \[\[ "\$RUNNER_OS" == Windows \]\]; then[\s\S]*PATH="\/c\/Windows\/System32:\$PATH"[\s\S]*tar --version[\s\S]*platform-check\.js/);
   assert.match(workflow, /worktree add --detach "\$work" "\$GITHUB_SHA"/);
   assert.match(workflow, /--event "\$GITHUB_EVENT_PATH"/);
   assert.match(workflow, /always\(\) && steps\.products\.outputs\.source-root != ''/);
