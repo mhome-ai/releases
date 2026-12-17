@@ -1,0 +1,29 @@
+name: Deploy Windows Install Script
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Verified snapshot tYYYYMMDD-NN, or Windows Native tag nwYYYYMMDD-NN"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+  packages: write
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/run-tagged.yaml
+    concurrency:
+      group: deploy-windows-install-script
+      cancel-in-progress: false
+      queue: max
+    with:
+      runner_labels: '["self-hosted","Windows","X64","win11","rust"]'
+      channel: install-windows
+      tag: ${{ inputs.version }}
+      orchestrator_ref: ${{ github.sha }}
+      work_suffix: windows
+    secrets: inherit

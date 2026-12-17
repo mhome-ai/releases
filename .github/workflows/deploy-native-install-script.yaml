@@ -1,10 +1,10 @@
-name: Deploy Native Install Script
+name: Deploy Unix Install Script
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Verified snapshot tYYYYMMDD-NN, or a platform tag such as nmr20261001-01"
+        description: "Verified snapshot tYYYYMMDD-NN, or a Mac/Linux Native tag such as nmr20261001-01"
         required: true
         type: string
 
@@ -25,5 +25,5 @@ jobs:
       channel: install
       tag: ${{ inputs.version }}
       orchestrator_ref: ${{ github.sha }}
-      work_suffix: install
+      work_suffix: unix
     secrets: inherit

@@ -99,24 +99,7 @@ case "$PRODUCT_PLATFORM" in
     assets_dir="build/native-runtime/${PRODUCT_PLATFORM}"
     ;;
   windows)
-    # Git Bash puts GNU tar ahead of System32; GNU tar treats C:\ as a remote host.
-    export PATH="/c/Windows/System32:${PATH}"
-    # The frozen Baycat tests and both packaging steps invoke pwsh by name.
-    # The job's cleanup removes the portable shell with the source worktrees.
-    if ! command -v pwsh >/dev/null 2>&1; then
-      pwsh_dir="$WORK_ROOT/powershell"
-      pwsh_zip="$WORK_ROOT/PowerShell-7.7.1-win-x64.zip"
-      mkdir "$pwsh_dir"
-      curl --fail --location --silent --show-error --proto '=https' \
-        --retry 2 --connect-timeout 15 --speed-limit 1024 --speed-time 60 \
-        --max-time 1800 --output "$pwsh_zip" \
-        "https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/${pwsh_zip##*/}"
-      [ "$(file_sha256 "$pwsh_zip")" = "8f4c3878c8da9a5a599c23294fd585ab3c4269a4ec140cf18b7904cdca132a48" ] \
-        || fail "PowerShell archive SHA-256 mismatch"
-      tar.exe -xf "$pwsh_zip" -C "$pwsh_dir"
-      export PATH="$pwsh_dir:$PATH"
-      require_cmd pwsh
-    fi
+    prepare_windows_shell
     node --test scripts/release/windows/windows-release.test.js
     if [ "$verify_windows" = true ]; then
       # Do not expose the signing account to the installer renderer.

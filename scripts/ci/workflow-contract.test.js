@@ -30,7 +30,7 @@ test("Windows Native jobs select Git Bash before the runner can resolve WSL bash
     const select = beforeBash.split("      - name: Select Git Bash for Windows Native\n")[1]?.split("      - name:")[0];
     assert.ok(select, name);
     if (name === "run-tagged") {
-      assert.match(select, /if: runner\.os == 'Windows' && inputs\.channel == 'native'/);
+      assert.match(select, /if: runner\.os == 'Windows' && \(inputs\.channel == 'native' \|\| inputs\.channel == 'install-windows'\)/);
     }
     assert.match(select, /shell: cmd/);
     assert.ok(select.includes('if not exist "%ProgramFiles%\\Git\\bin\\bash.exe"'));
@@ -82,7 +82,7 @@ test("only macOS and Linux Native FFmpeg downloads receive the private release c
   assert.ok(download.includes(PRIVATE_RELEASE_AUTH));
   assert.match(download, /native-ffmpeg-inputs\.js download/);
   assert.doesNotMatch(phases.filter((step) => step !== download).join("\n"), /GPR_TOKEN/);
-  assert.match(build, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
+  assert.ok(build.includes("GH_TOKEN: ${{ (inputs.channel == 'desktop' || inputs.channel == 'native') && secrets.GITHUB_TOKEN || '' }}"));
   assert.match(build, /native:darwin-arm64\|native:darwin-x64\|native:linux-arm64\|native:linux-x64/);
   assert.match(build, /args\+=\(--prepared-native\)/);
   const script = read("scripts/ci/native-release.sh");
@@ -262,7 +262,7 @@ test("Linux release workflows use resource-scoped concurrency groups with queue:
       file: ".github/workflows/deploy-native-install-script.yaml",
       labels: '["self-hosted","Linux","ARM64","release-linux-arm64"]',
       group: "deploy-native-install-script",
-      workSuffix: "install",
+      workSuffix: "unix",
     },
     {
       file: ".github/workflows/deploy-meow-compose.yaml",
@@ -287,6 +287,7 @@ test("Windows release workflows align runner labels with Windows Native verifica
   for (const file of [
     ".github/workflows/native-windows.yaml",
     ".github/workflows/desktop-windows.yaml",
+    ".github/workflows/deploy-windows-install-script.yaml",
   ]) {
     const text = read(file);
     assert.ok(
@@ -302,7 +303,7 @@ test("Windows release workflows align runner labels with Windows Native verifica
   );
   assert.match(
     tagged,
-    /SSL_COM_USERNAME: \$\{\{ \(inputs\.channel == 'native' \|\| inputs\.channel == 'desktop'\) && inputs\.work_suffix == 'windows' && secrets\.SSL_COM_USERNAME/
+    /SSL_COM_USERNAME: \$\{\{ \(inputs\.channel == 'native' \|\| inputs\.channel == 'desktop' \|\| inputs\.channel == 'install-windows'\) && inputs\.work_suffix == 'windows' && secrets\.SSL_COM_USERNAME/
   );
 });
 
@@ -400,9 +401,28 @@ test("linux native release publishes the Host image after the package", () => {
   assert.match(read("scripts/ci/deploy-compose.sh"), /mhomeai\/meow-host:latest/);
 });
 
-test("install workflow dispatches from current orchestrator SHA", () => {
-  const text = read(".github/workflows/deploy-native-install-script.yaml");
-  assert.equal(text.includes("orchestrator_ref: ${{ github.sha }}"), true);
+test("installer dispatches use independent queues, role inputs and main-pinned Windows signing", () => {
+  for (const [file, name, channel, suffix] of [
+    ["deploy-native-install-script", "Deploy Unix Install Script", "install", "unix"],
+    ["deploy-windows-install-script", "Deploy Windows Install Script", "install-windows", "windows"],
+  ]) {
+    const text = read(`.github/workflows/${file}.yaml`);
+    assert.ok(text.startsWith(`name: ${name}\n`));
+    assert.ok(text.includes(`group: ${file}\n`));
+    assert.ok(text.includes(`channel: ${channel}\n`));
+    assert.ok(text.includes(`work_suffix: ${suffix}\n`));
+    assert.ok(text.includes("orchestrator_ref: ${{ github.sha }}"));
+    assert.match(text, /^  workflow_dispatch:/m);
+    assert.doesNotMatch(text, /^  (push|pull_request|schedule):/m);
+  }
+  const tagged = read(".github/workflows/run-tagged.yaml");
+  assert.match(tagged, /install-windows && .*GITHUB_REF.*!= refs\/heads\/main/);
+  assert.match(tagged, /WINDOWS_INSTALL_PUBLISH_ROLE_ARN: .*inputs\.channel == 'install-windows' && vars\.WINDOWS_INSTALL_PUBLISH_ROLE_ARN/);
+  assert.match(tagged, /NATIVE_INSTALL_PUBLISH_ROLE_ARN: .*'install' \|\| inputs\.channel == 'compose'\) && vars\.NATIVE_INSTALL_PUBLISH_ROLE_ARN/);
+  assert.match(tagged, /RUNTIME_PUBLISH_ROLE_ARN: .*inputs\.channel == 'native' && vars\.RUNTIME_PUBLISH_ROLE_ARN/);
+  for (const key of ["USERNAME", "PASSWORD", "CREDENTIAL_ID", "TOTP_SECRET"]) {
+    assert.ok(tagged.includes(`'install-windows') && inputs.work_suffix == 'windows' && secrets.SSL_COM_${key}`));
+  }
 });
 
 test("native catalog fetch retries transport errors; dispatch uses current orchestrator", () => {

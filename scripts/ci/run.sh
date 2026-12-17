@@ -15,7 +15,7 @@ case "$CHANNEL" in
     bash "$HERE/${CHANNEL}-release.sh" "$@"
     ;;
   plugin) fail "Use the Plugin workflow with plugin-release.sh --context FILE after readiness" ;;
-  install)
+  install|install-windows)
     bash "$HERE/deploy-native-install.sh"
     ;;
   compose)

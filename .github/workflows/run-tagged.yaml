@@ -39,7 +39,7 @@ jobs:
       WORK_SUFFIX: ${{ inputs.work_suffix }}
     steps:
       - name: Select Git Bash for Windows Native
-        if: runner.os == 'Windows' && inputs.channel == 'native'
+        if: runner.os == 'Windows' && (inputs.channel == 'native' || inputs.channel == 'install-windows')
         shell: cmd
         run: |
           if not exist "%ProgramFiles%\Git\bin\bash.exe" (
@@ -71,6 +71,10 @@ jobs:
           ORCHESTRATOR_REF: ${{ inputs.orchestrator_ref }}
         run: |
           set -euo pipefail
+          if [[ "$RELEASE_CHANNEL" == install-windows && ( "$GITHUB_REF" != refs/heads/main || "$RUNNER_OS" != Windows || "$WORK_SUFFIX" != windows ) ]]; then
+            echo "::error::Deploy the Windows installer on the Windows runner from Releases main"
+            exit 1
+          fi
           case "$RELEASE_CHANNEL" in plugin) echo "Plugin releases require run-tagged-plugin.yaml" >&2; exit 1 ;; esac
           if [ "$(uname -s)" = Darwin ]; then
             export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
@@ -117,9 +121,10 @@ jobs:
         env:
           BUILDX_BUILDER: ${{ steps.desktop-buildx.outputs.name || steps.buildx.outputs.name }}
           INITIALIZE_CATALOG: ${{ inputs.initialize_catalog }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ (inputs.channel == 'desktop' || inputs.channel == 'native') && secrets.GITHUB_TOKEN || '' }}
           DESKTOP_PUBLISH_ROLE_ARN: ${{ inputs.channel == 'desktop' && vars.DESKTOP_PUBLISH_ROLE_ARN || '' }}
-          RUNTIME_PUBLISH_ROLE_ARN: ${{ (inputs.channel == 'native' || inputs.channel == 'install') && vars.RUNTIME_PUBLISH_ROLE_ARN || '' }}
+          RUNTIME_PUBLISH_ROLE_ARN: ${{ inputs.channel == 'native' && vars.RUNTIME_PUBLISH_ROLE_ARN || '' }}
+          WINDOWS_INSTALL_PUBLISH_ROLE_ARN: ${{ inputs.channel == 'install-windows' && vars.WINDOWS_INSTALL_PUBLISH_ROLE_ARN || '' }}
           NATIVE_INSTALL_PUBLISH_ROLE_ARN: ${{ (inputs.channel == 'install' || inputs.channel == 'compose') && vars.NATIVE_INSTALL_PUBLISH_ROLE_ARN || '' }}
           APPLE_TEAM_ID: ${{ inputs.channel == 'desktop' && inputs.work_suffix == 'macos' && vars.APPLE_TEAM_ID || '' }}
           RUNTIME_CATALOG_PRIVATE_KEY_B64: ${{ inputs.channel == 'native' && secrets.RUNTIME_CATALOG_PRIVATE_KEY_B64 || '' }}
@@ -129,10 +134,10 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.channel == 'desktop' && secrets.UPDATER_PRIVATE_KEY_PASSWORD || '' }}
           APPLE_ID: ${{ inputs.channel == 'desktop' && inputs.work_suffix == 'macos' && secrets.APPLE_ID || '' }}
           APPLE_ID_PASSWORD: ${{ inputs.channel == 'desktop' && inputs.work_suffix == 'macos' && secrets.APPLE_ID_PASSWORD || '' }}
-          SSL_COM_USERNAME: ${{ (inputs.channel == 'native' || inputs.channel == 'desktop') && inputs.work_suffix == 'windows' && secrets.SSL_COM_USERNAME || '' }}
-          SSL_COM_PASSWORD: ${{ (inputs.channel == 'native' || inputs.channel == 'desktop') && inputs.work_suffix == 'windows' && secrets.SSL_COM_PASSWORD || '' }}
-          SSL_COM_CREDENTIAL_ID: ${{ (inputs.channel == 'native' || inputs.channel == 'desktop') && inputs.work_suffix == 'windows' && secrets.SSL_COM_CREDENTIAL_ID || '' }}
-          SSL_COM_TOTP_SECRET: ${{ (inputs.channel == 'native' || inputs.channel == 'desktop') && inputs.work_suffix == 'windows' && secrets.SSL_COM_TOTP_SECRET || '' }}
+          SSL_COM_USERNAME: ${{ (inputs.channel == 'native' || inputs.channel == 'desktop' || inputs.channel == 'install-windows') && inputs.work_suffix == 'windows' && secrets.SSL_COM_USERNAME || '' }}
+          SSL_COM_PASSWORD: ${{ (inputs.channel == 'native' || inputs.channel == 'desktop' || inputs.channel == 'install-windows') && inputs.work_suffix == 'windows' && secrets.SSL_COM_PASSWORD || '' }}
+          SSL_COM_CREDENTIAL_ID: ${{ (inputs.channel == 'native' || inputs.channel == 'desktop' || inputs.channel == 'install-windows') && inputs.work_suffix == 'windows' && secrets.SSL_COM_CREDENTIAL_ID || '' }}
+          SSL_COM_TOTP_SECRET: ${{ (inputs.channel == 'native' || inputs.channel == 'desktop' || inputs.channel == 'install-windows') && inputs.work_suffix == 'windows' && secrets.SSL_COM_TOTP_SECRET || '' }}
           DOCKERHUB_USERNAME: ${{ inputs.channel == 'native' && (inputs.work_suffix == 'linux-arm64' || inputs.work_suffix == 'linux-x64') && secrets.DOCKERHUB_USERNAME || '' }}
           DOCKERHUB_TOKEN: ${{ inputs.channel == 'native' && (inputs.work_suffix == 'linux-arm64' || inputs.work_suffix == 'linux-x64') && secrets.DOCKERHUB_TOKEN || '' }}
         run: |

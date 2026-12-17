@@ -43,6 +43,34 @@ Workflows never `git clone` and never `actions/checkout` product sources.
 Runners must already have `~/.mhome/{baycat,integration,meowcore-rust,pallas-cat,releases,harness}`
 and SSH that can fetch GitHub. Pack scripts stay in the product trees.
 
+## Independent installer dispatches
+
+Use the Releases main branch and a verified Baycat `tYYYYMMDD-NN`. These manual
+workflows share the orchestrator but have independent queues and destinations.
+
+| Workflow | Runner | Only installer written | Alternative input |
+|---|---|---|---|
+| Deploy Unix Install Script (`deploy-native-install-script.yaml`) | Linux ARM64 | `install/stable/meow.sh` for macOS and Linux | matching Mac or Linux Native tag |
+| Deploy Windows Install Script (`deploy-windows-install-script.yaml`) | Windows x64 | `install/stable/meow.ps1` | matching Windows Native tag (`nw`) |
+
+Deploy the matching Native catalog before the first installer requiring it.
+Script-only changes can ship from a later verified snapshot without building
+Desktop or republishing the binaries. Each job renders only its own file.
+Windows verifies timestamped Authenticode and the exact rendered body.
+Create the versioned object under `install/versioned/<full Baycat SHA>/`
+[only if absent](https://docs.aws.amazon.com/cli/latest/reference/s3api/put-object.html).
+A retry validates and reuses the original bytes. A conflicting or unsigned
+copy stops the job. Preserve it and select a corrected source snapshot.
+The job reads back both the versioned and stable object. Check the digest
+again at the public download URL before declaring the rollout complete.
+
+For cutover, wait for installer jobs to finish. Land the new workflows, apply
+Baycat's `release/docker/aws-distribution.yml`, and map the org variable
+`WINDOWS_INSTALL_PUBLISH_ROLE_ARN` to `WindowsInstallerPublisherRoleArn`.
+Leave `NATIVE_INSTALL_PUBLISH_ROLE_ARN` for Unix and Compose. The caller names
+above are IAM conditions. Never substitute the Unix or Runtime role when the
+Windows role is unavailable. Windows requires the same signing setup as Native.
+
 ## Windows Native acceptance
 
 Before the first Host rollout, dispatch **Verify Windows Native candidate**
