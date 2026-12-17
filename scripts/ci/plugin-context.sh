@@ -19,4 +19,6 @@ unset plugin_invocation_values line
 # letters as hostnames. Each Plugin step runs in a fresh shell.
 if [[ "$WORK_SUFFIX" = windows-x64 ]]; then
   export PATH="/c/Windows/System32:$PATH"
+  source "$(dirname "${BASH_SOURCE[0]}")/windows-python.sh"
+  select_windows_python
 fi

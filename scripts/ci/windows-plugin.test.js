@@ -24,6 +24,8 @@ test("Windows Plugin tags select an isolated runner and sign only in the publish
   const publishScript = fs.readFileSync(path.join(__dirname, "plugin-release.sh"), "utf8");
   assert.match(publishScript, /require_cmd java\.exe pwsh python\.exe/);
   const context = fs.readFileSync(path.join(__dirname, "plugin-context.sh"), "utf8");
+  assert.match(read("platform-check.yaml"), /windows-python\.sh[\s\S]*select_windows_python/);
+  assert.match(context, /windows-python\.sh[\s\S]*select_windows_python/);
   assert.match(context, /windows-x64[\s\S]*PATH="\/c\/Windows\/System32:/);
   assert.doesNotMatch(script + publishScript, /ExecutionPolicy/i);
 });
@@ -45,4 +47,30 @@ test("signer passes values in-process and suppresses vendor output", (t) => {
   });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout + result.stderr, "");
+});
+
+test("Windows checks recover a per-user Python from a stale runner PATH and enforce TLS", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner tools "));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const tools = path.join(root, "tools");
+  const installed = path.join(root, "Python 3");
+  const apps = path.join(root, "WindowsApps");
+  for (const dir of [tools, installed, apps]) fs.mkdirSync(dir);
+  const stub = (dir, name, body) =>
+    fs.writeFileSync(path.join(dir, name), "#!/bin/sh\n" + body + "\n", { mode: 0o755 });
+  stub(tools, "powershell.exe", 'printf "%s" "$USER_PYTHON"');
+  stub(tools, "cygpath", 'printf "%s" "$2"');
+  stub(apps, "python.exe", "exit 97");
+  stub(installed, "python.exe", 'case "$3" in *ssl.HAS_TLSv1_3*) exit "$TLS_STATUS";; *) exit 98;; esac');
+  const run = (first, userPython, tls = 0) => spawnSync("/bin/bash",
+    ["-ec", 'source ./windows-python.sh; select_windows_python; command -v python.exe'], {
+      cwd: __dirname, encoding: "utf8",
+      env: { PATH: [first, tools].join(":"), USER_PYTHON: userPython, TLS_STATUS: String(tls) },
+    });
+  for (const result of [run(installed, ""), run(apps, installed), run(tools, installed)]) {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), path.join(installed, "python.exe"));
+  }
+  assert.match(run(apps, "").stderr, /Install Python/);
+  assert.equal(run(tools, installed, 1).status, 1);
 });

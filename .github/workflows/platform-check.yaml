@@ -62,6 +62,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$RUNNER_OS" == Windows ]]; then
+            source '${{ steps.tools.outputs.directory }}/scripts/ci/windows-python.sh'
+            select_windows_python
             rustc -vV | tr -d '\r' | grep -Fx 'host: x86_64-pc-windows-msvc'
           fi
           node '${{ steps.tools.outputs.directory }}/scripts/ci/platform-check.js' \
