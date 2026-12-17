@@ -41,7 +41,7 @@ test("Windows preflight checks the session and MSVC before touching runner sourc
 
 // Use the real release shell and tag parser. Stand in for Windows, signing
 // and network access. Only the new Host archive belongs in this draft.
-function candidate(t, { decision = "publish", failure = false, mismatch = false, shell = "installed" } = {}) {
+function candidate(t, { decision = "publish", failure = false, installerFailure = false, mismatch = false, shell = "installed" } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "native candidate "));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const sha = "a".repeat(40);
@@ -89,6 +89,10 @@ test -z "$RUNTIME_CATALOG_PRIVATE_KEY_B64"
 case "$1" in
   */resolve-product-tag.js) exec "$REAL_NODE" "$@" ;;
   */cleanup-release-sources.js) touch "$HOME/cleaned" ;;
+  */render-install-meow-windows.js)
+    test -z "$SSL_COM_PASSWORD"
+    mkdir -p "$(dirname "$2")"
+    echo rendered > "$2" ;;
   --test) command -v pwsh >/dev/null; touch "$HOME/tested" ;;
   -e) if [[ "$3" == *.zip ]]; then
         test -s "$3"
@@ -110,7 +114,16 @@ esac
   write(shell === "installed" ? "bin/pwsh" : "staged/pwsh", `#!/bin/bash
 set -e
 case "$2" in
+  */sign-installer.ps1)
+    test "$SSL_COM_PASSWORD" = fixture
+    test -z "$RUNTIME_CATALOG_PRIVATE_KEY_B64"
+    test "$3" = -Path
+    test "$(cat "$4")" = rendered
+    touch "$HOME/installer"
+    exit "$INSTALLER_STATUS" ;;
   */package-windows-runtime.ps1)
+    test -f "$HOME/installer"
+    touch "$HOME/packaged"
     mkdir -p "$4"
     echo candidate > "$4/host-windows-x64.tar.gz"
     echo retained > "$4/client-windows-x64.tar.gz" ;;
@@ -137,7 +150,7 @@ esac
       HOME: home, PATH: [path.join(home, "bin"), ...search].join(path.delimiter),
       SHELL_MODE: shell,
       WORK_ID: "candidate", REAL_NODE: process.execPath, RELEASE_TAG: "nw20261215-01",
-      DECISION: decision, VERIFY_STATUS: failure ? "42" : "0",
+      DECISION: decision, INSTALLER_STATUS: installerFailure ? "47" : "0", VERIFY_STATUS: failure ? "42" : "0",
       RUNTIME_CATALOG_PRIVATE_KEY_B64: Buffer.from("fixture").toString("base64"),
       SSL_COM_PASSWORD: "fixture",
     },
@@ -149,7 +162,9 @@ esac
   assert.equal(exists("extracted"), shell === "portable", result.stderr);
   const runnable = !mismatch && shell !== "corrupt";
   assert.equal(exists("tested"), runnable, result.stderr);
-  assert.equal(exists("verified"), runnable && decision === "publish", result.stderr);
+  assert.equal(exists("installer"), runnable, result.stderr);
+  assert.equal(exists("packaged"), runnable && !installerFailure, result.stderr);
+  assert.equal(exists("verified"), runnable && !installerFailure && decision === "publish", result.stderr);
   return result;
 }
 
@@ -157,6 +172,10 @@ test("candidate verifies the draft file set without any publication", (t) => {
   const result = candidate(t);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Verified Windows Native t20261215-01/);
+});
+
+test("invalid Windows installer signature stops the candidate before packaging", (t) => {
+  assert.equal(candidate(t, { installerFailure: true }).status, 47);
 });
 
 test("candidate propagates Windows installation failure", (t) => {

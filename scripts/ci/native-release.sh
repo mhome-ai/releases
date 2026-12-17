@@ -118,6 +118,15 @@ case "$PRODUCT_PLATFORM" in
       require_cmd pwsh
     fi
     node --test scripts/release/windows/windows-release.test.js
+    if [ "$verify_windows" = true ]; then
+      # Do not expose the signing account to the installer renderer.
+      installer=build/installer/meow.ps1
+      node scripts/release/native/render-install-meow-windows.js "$installer"
+      (
+        export SSL_COM_USERNAME SSL_COM_PASSWORD SSL_COM_CREDENTIAL_ID SSL_COM_TOTP_SECRET
+        pwsh -File scripts/release/windows/sign-installer.ps1 -Path "$installer"
+      )
+    fi
     export SSL_COM_USERNAME SSL_COM_PASSWORD SSL_COM_CREDENTIAL_ID SSL_COM_TOTP_SECRET
     pwsh -File scripts/release/native/package-windows-runtime.ps1 \
       -OutputDirectory "build/native-runtime/windows-x64"

@@ -60,7 +60,10 @@ extracted inside the job directory. No machine-wide installation is needed.
 Source preparation checks the requested commit and pinned Core and Agent
 before the signing step. No product tag needs to be pushed.
 
-The job uses the normal Windows packer, Authenticode signing, Runtime Catalog
+The candidate renders the PowerShell installer at the verified source revision
+without signing credentials. The Windows signing step verifies Authenticode,
+the timestamp, and the exact script body before packaging. It neither executes
+nor deploys the installer. The job uses the normal Windows packer, Runtime Catalog
 signing and signed Client/Host installation tests. It requires a verified
 predecessor catalog and at least one advancing component. It fetches retained
 archives from the signed catalog. The job has read-only repository permissions
