@@ -58,6 +58,40 @@ else
   node scripts/release/format-release-notes.js --version "$APP_VERSION" > "$notes_file"
 fi
 
+verify_runtime_catalog() {
+  local platform="$1" directory
+  directory="$BAYCAT_DIR/build/desktop-runtime-preflight"
+  mkdir -p "$directory"
+  curl -fsSL --retry 3 --proto '=https' --tlsv1.2 \
+    "$(node scripts/release/native/runtime-catalog-config.js catalog-url "$platform")" \
+    -o "$directory/catalog.json"
+  curl -fsSL --retry 3 --proto '=https' --tlsv1.2 \
+    "$(node scripts/release/native/runtime-catalog-config.js signature-url "$platform")" \
+    -o "$directory/catalog.json.minisig"
+  node scripts/release/native/runtime-catalog-config.js public-key-file "$platform" \
+    > "$directory/catalog.pub"
+  cargo run --locked --profile local-package --quiet -p runtime-release-verify --bin runtime-release-verify -- \
+    --catalog "$directory/catalog.json" \
+    --signature "$directory/catalog.json.minisig" \
+    --public-key "$directory/catalog.pub" \
+    --desktop-version "$APP_VERSION"
+  if [ "$platform" = windows ]; then
+    node - "$directory/catalog.json" <<'NODE'
+const catalog = JSON.parse(require("node:fs").readFileSync(process.argv[2], "utf8"));
+if (catalog.channel !== "stable" || catalog.kind != null ||
+    Object.keys(catalog.components).length !== 2 ||
+    !["client", "host"].every(id => catalog.components[id]?.assets?.["windows-x64"])) {
+  throw new Error("Expected a stable Windows x64 Client and Host Catalog");
+}
+NODE
+  fi
+}
+
+# Public retries also promote the Desktop update and must pass the same gate.
+if [ "$PRODUCT_PREFIX" = aw ]; then
+  verify_runtime_catalog windows
+fi
+
 # A public release already owns immutable signed binaries. A retry must reuse
 # them, especially on Windows where rebuilding would change signing timestamps.
 release_state=""
@@ -80,25 +114,6 @@ else
   grep -Eq 'release not found|HTTP 404|Not Found' build/desktop-release-lookup-error \
     || { cat build/desktop-release-lookup-error >&2; fail "Cannot inspect existing desktop release"; }
 fi
-
-verify_macos_runtime_catalog() {
-  local directory
-  directory="$(mktemp -d "${TMPDIR:-/tmp}/meowlink-desktop-preflight.XXXXXX")"
-  curl -fsSL --retry 3 --proto '=https' --tlsv1.2 \
-    "$(node scripts/release/native/runtime-catalog-config.js catalog-url darwin-arm64)" \
-    -o "$directory/catalog.json"
-  curl -fsSL --retry 3 --proto '=https' --tlsv1.2 \
-    "$(node scripts/release/native/runtime-catalog-config.js signature-url darwin-arm64)" \
-    -o "$directory/catalog.json.minisig"
-  node scripts/release/native/runtime-catalog-config.js public-key-file darwin-arm64 \
-    > "$directory/catalog.pub"
-  cargo run --profile local-package --quiet -p runtime-release-verify --bin runtime-release-verify -- \
-    --catalog "$directory/catalog.json" \
-    --signature "$directory/catalog.json.minisig" \
-    --public-key "$directory/catalog.pub" \
-    --desktop-version "$APP_VERSION"
-  rm -rf "$directory"
-}
 
 resolve_windows_codesign_home() {
   local candidate
@@ -179,7 +194,7 @@ case "$PRODUCT_PREFIX" in
     bash "$CI_ROOT/macos-signing-keychain.sh" acquire desktop
     bash scripts/release/mac/check-mac-runner.sh
     bash scripts/ci/ci-install-release-deps.sh "$APP_VERSION"
-    verify_macos_runtime_catalog
+    verify_runtime_catalog darwin-arm64
     bash scripts/release/mac/preflight-mac-release.sh --tag "$PRODUCT_SOURCE_TAG" --sign-smoke
     bash scripts/release/mac/mac-release-persist.sh prepare-run \
       "$APP_VERSION" "${GITHUB_RUN_ATTEMPT:-1}"

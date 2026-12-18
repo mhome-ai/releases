@@ -143,7 +143,7 @@ if [ -n "${PLUGIN_CATALOG_PRIVATE_KEY_B64:-}" ]; then
   (umask 077; printf '%s' "$PLUGIN_CATALOG_PRIVATE_KEY_B64" | base64 --decode > "$catalog_dir/catalog.key")
 fi
 node "$CI_ROOT/plugin-manifests.js" "$catalog_dir" "$RUNTIME_CATALOG_BUCKET" \
-  "$(node scripts/release/native/catalog-config.js public-key)" "$catalog_dir/catalog.key"
+  "$(node scripts/release/native/catalog-config.js public-key)" "$catalog_dir/catalog.key" "$PRODUCT_PLATFORM"
 rm -f "$catalog_dir/catalog.key"
 node - "$catalog_dir/manifests.json" > "$catalog_dir/manifest-uploads.tsv" <<'NODE'
 for (const m of require(process.argv[2])) console.log(`${m.id}\t${m.key}`);

@@ -20,12 +20,19 @@ function prepareManifest(manifest, existing, sign, verify) {
   return `${JSON.stringify({ schemaVersion: 1, kind: "meow.plugin.manifest-bundle", manifest, signature })}\n`;
 }
 
-function main([catalogDir, bucket, publicKey, privateKey]) {
+function validateManifestKey({ id, version, key }, platform) {
+  if (typeof id !== "string" || typeof version !== "string" || typeof platform !== "string" ||
+      !/^[a-z][a-z0-9-]{0,79}$/.test(id) || !/^\d+\.\d+\.\d+$/.test(version) ||
+      !/^(?:(?:darwin|linux)-(?:arm64|x64)|windows-x64)$/.test(platform) ||
+      key !== 'plugins/' + id + '/releases/' + version + '/' + platform + '/manifest.bundle.json') {
+    throw new Error("Invalid Plugin manifest publication key");
+  }
+}
+
+function main([catalogDir, bucket, publicKey, privateKey, platform]) {
   const records = JSON.parse(fs.readFileSync(path.join(catalogDir, "manifests.json")));
   for (const record of records) {
-    if (!/^plugins\/[a-z][a-z0-9-]*\/releases\/\d+\.\d+\.\d+\/(darwin|linux)-(arm64|x64)\/manifest\.bundle\.json$/.test(record.key)) {
-      throw new Error("Invalid Plugin manifest publication key");
-    }
+    validateManifestKey(record, platform);
     const file = path.join(catalogDir, "manifests", `${record.id}.json`);
     const old = `${file}.existing.bundle.json`;
     const read = spawnSync("aws", ["s3", "cp", `s3://${bucket}/${record.key}`, old, "--only-show-errors"], { encoding: "utf8" });
@@ -47,5 +54,5 @@ function main([catalogDir, bucket, publicKey, privateKey]) {
     fs.writeFileSync(`${file}.bundle.json`, output);
   }
 }
-module.exports = { prepareManifest };
+module.exports = { prepareManifest, validateManifestKey };
 if (require.main === module) main(process.argv.slice(2));

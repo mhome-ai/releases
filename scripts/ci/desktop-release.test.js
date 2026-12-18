@@ -14,6 +14,7 @@ function resume(
     revision = "frozen-source",
     lookupError,
     draft = false,
+    runtimeFailure = "",
     publisherNotes,
   } = {}
 ) {
@@ -33,6 +34,38 @@ function resume(
     path.join(__dirname, "desktop-release.sh"),
     path.join(ci, "desktop-release.sh")
   );
+  const native = path.join(scripts, "native");
+  fs.mkdirSync(native);
+  for (const script of ["runtime-catalog-config.js", "resolve-native-release.js"]) {
+    fs.copyFileSync(path.join(baycatSource, "scripts/release/native", script), path.join(native, script));
+  }
+  fs.mkdirSync(path.join(baycat, "release/native"), { recursive: true });
+  fs.copyFileSync(path.join(baycatSource, "release/native/runtime-catalog-trust.json"),
+    path.join(baycat, "release/native/runtime-catalog-trust.json"));
+  const component = { assets: { "windows-x64": {} } };
+  fs.writeFileSync(path.join(root, "catalog.json"), JSON.stringify({
+    channel: runtimeFailure === "channel" ? "dev" : "stable",
+    components: { client: component, host: runtimeFailure === "host" ? undefined : component },
+  }));
+  fs.writeFileSync(path.join(bin, "curl"), [
+    "#!/bin/sh", "set -eu",
+    'while [ "$2" != "-o" ]; do shift; done',
+    'case "$1" in',
+    '  https://*/stable/windows/catalog.json) cp "$DESKTOP_TEST_ROOT/catalog.json" "$3" ;;',
+    '  https://*/stable/windows/catalog.json.minisig) echo signature > "$3" ;;',
+    '  *) exit 12 ;;',
+    'esac',
+  ].join("\n"), { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, "cargo"), [
+    "#!/bin/sh", "set -eu",
+    'case "$*" in',
+    '  "run --locked "*runtime-release-verify*" --catalog "*" --signature "*" --public-key "*" --desktop-version 1.0.6") ;;',
+    '  *) exit 13 ;;',
+    'esac',
+    'while [ "$1" != "--catalog" ]; do shift; done',
+    'test -s "$2" && test -s "$4" && test -s "$6" || exit 14',
+    'case "$DESKTOP_RUNTIME_FAILURE" in signature|compatibility) echo "rejected $DESKTOP_RUNTIME_FAILURE" >&2; exit 1 ;; esac',
+  ].join("\n"), { mode: 0o755 });
   if (publisherNotes !== undefined) {
     const notes = path.join(root, "release-notes/desktop/v1.0.6.md");
     fs.mkdirSync(path.dirname(notes), { recursive: true });
@@ -117,6 +150,7 @@ if (args[1] === "view") {
       ...process.env,
       PATH: `${bin}${path.delimiter}${process.env.PATH}`,
       DESKTOP_TEST_ROOT: root,
+      DESKTOP_RUNTIME_FAILURE: runtimeFailure,
       DESKTOP_TEST_LOOKUP_ERROR: lookupError || "",
       DESKTOP_TEST_DRAFT: String(draft),
       SSL_COM_USERNAME: "",
@@ -189,4 +223,16 @@ test("a Windows draft still requires signing credentials before compiling", (t) 
   assert.match(result.stderr, /Missing SSL_COM_USERNAME/);
   assert.equal(promoted, false);
   assert.equal(cleaned, true);
+});
+
+test("both initial Windows builds and public retries require a compatible signed stable Runtime", (t) => {
+  for (const draft of [false, true]) {
+    for (const runtimeFailure of ["host", "channel", "signature", "compatibility"]) {
+      const { result, promoted, cleaned } = resume(t, { draft, runtimeFailure });
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /stable Windows x64|rejected (signature|compatibility)/);
+      assert.equal(promoted, false);
+      assert.equal(cleaned, true);
+    }
+  }
 });
