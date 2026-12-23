@@ -19,18 +19,18 @@ function workflowFiles() {
 
 function productWorkflows() {
   return workflowFiles().filter(
-    (file) => !/\/(?:platform-check|verify-windows-native)\.yaml$/.test(file) && !/\/run-tagged(?:-plugin|-matter)?\.yaml$/.test(file) && !/\/(?:run-)?developer-(?:kit|sdk)\.yaml$/.test(file)
+    (file) => !/\/(?:platform-check|verify-windows-native|verify-windows-desktop)\.yaml$/.test(file) && !/\/run-tagged(?:-plugin|-matter)?\.yaml$/.test(file) && !/\/(?:run-)?developer-(?:kit|sdk)\.yaml$/.test(file)
   );
 }
 
-test("Windows Native jobs select Git Bash before the runner can resolve WSL bash.exe", () => {
-  for (const name of ["verify-windows-native", "run-tagged"]) {
+test("Windows release jobs select Git Bash before the runner can resolve WSL bash.exe", () => {
+  for (const name of ["verify-windows-native", "verify-windows-desktop", "run-tagged"]) {
     const workflow = read(`.github/workflows/${name}.yaml`);
     const beforeBash = workflow.split("shell: bash")[0];
-    const select = beforeBash.split("      - name: Select Git Bash for Windows Native\n")[1]?.split("      - name:")[0];
+    const select = beforeBash.split(/      - name: Select Git Bash for Windows[^\n]*\n/)[1]?.split("      - name:")[0];
     assert.ok(select, name);
     if (name === "run-tagged") {
-      assert.match(select, /if: runner\.os == 'Windows' && \(inputs\.channel == 'native' \|\| inputs\.channel == 'install-windows'\)/);
+      assert.match(select, /if: runner\.os == 'Windows' && \(inputs\.channel == 'native' \|\| inputs\.channel == 'desktop' \|\| inputs\.channel == 'install-windows'\)/);
     }
     assert.match(select, /shell: cmd/);
     assert.ok(select.includes('if not exist "%ProgramFiles%\\Git\\bin\\bash.exe"'));
@@ -55,6 +55,27 @@ test("Windows Native acceptance is manual, source-pinned and has no publication 
   assert.doesNotMatch(workflow.split("      - name: Sign and test")[0], /secrets\./);
   assert.match(workflow, /always\(\) && steps\.freeze\.outputs\.owned == 'true'/);
   assert.match(workflow, /cleanup-release-sources\.js/);
+});
+
+test("Desktop acceptance signs only the pinned Windows build, without publication", () => {
+  const workflow = read(".github/workflows/verify-windows-desktop.yaml");
+  assert.match(workflow, /^  workflow_dispatch:/m);
+  assert.match(workflow, /if: github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /^  contents: read$/m);
+  assert.doesNotMatch(workflow, /^  (push|pull_request|schedule):|: write|GH_TOKEN|PUBLISH_ROLE|gh release|git.*push|desktop-release\.sh/m);
+  assert.match(workflow, /group: desktop-release/);
+  const [prepare, sign] = workflow.split("      - name: Sign and verify");
+  assert.match(prepare, /--expected-revision "\$SOURCE_SHA"[\s\S]*--with-meowcore --with-pallas/);
+  assert.match(prepare, /prepare_windows_desktop/);
+  assert.doesNotMatch(prepare, /secrets\./);
+  assert.match(sign, /secrets\.UPDATER_PRIVATE_KEY/);
+  assert.match(sign, /secrets\.SSL_COM_CREDENTIAL_ID/);
+  assert.match(sign, /git rev-parse HEAD[\s\S]*SOURCE_SHA[\s\S]*windows_desktop_preflight\s+build_windows_desktop/);
+  assert.match(sign, /always\(\) && steps\.freeze\.outputs\.owned == 'true'/);
+  assert.match(sign, /cleanup-release-sources\.js/);
+  const packaging = read("scripts/ci/desktop-package.sh");
+  assert.doesNotMatch(packaging, /gh release|git.*push|publish-desktop|aws |curl /);
+  assert.match(packaging, /Get-AuthenticodeSignature[\s\S]*TimeStamperCertificate/);
 });
 
 test("optional platform checks are manual/read-only, pinned and cancellation-cleaned", () => {
@@ -521,10 +542,10 @@ test("CI bash never expands a possibly-empty array under set -u", () => {
 
 test("desktop Windows release audits scripts before building", () => {
   const script = read("scripts/ci/desktop-release.sh");
-  const windows = script.indexOf("aw)");
-  const audit = script.indexOf("audit-mac-release-scripts.sh", windows);
-  const build = script.indexOf("tauri:build:signed", windows);
-  assert.ok(windows >= 0 && audit > windows && audit < build);
+  assert.match(script, /aw\)\s+windows_desktop_preflight\s+start_heartbeat\s+prepare_windows_desktop\s+build_windows_desktop\s+bash scripts\/release\/publish-desktop-release-gh/);
+  const packaging = read("scripts/ci/desktop-package.sh");
+  assert.match(packaging, /prepare_windows_desktop\(\)[\s\S]*audit-mac-release-scripts\.sh[\s\S]*ci-install-release-deps\.sh/);
+  assert.match(packaging, /build_windows_desktop\(\)[\s\S]*tauri:build:signed\s+\)\s+verify_windows_installer[\s\S]*verify_desktop_package/);
 });
 
 test("platform tags resolve a t snapshot and do not run component tests while publishing", () => {

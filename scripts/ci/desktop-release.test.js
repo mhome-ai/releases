@@ -34,6 +34,7 @@ function resume(
     path.join(__dirname, "desktop-release.sh"),
     path.join(ci, "desktop-release.sh")
   );
+  fs.copyFileSync(path.join(__dirname, "desktop-package.sh"), path.join(ci, "desktop-package.sh"));
   const native = path.join(scripts, "native");
   fs.mkdirSync(native);
   for (const script of ["runtime-catalog-config.js", "resolve-native-release.js"]) {

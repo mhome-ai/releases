@@ -38,8 +38,8 @@ jobs:
       RELEASE_CHANNEL: ${{ inputs.channel }}
       WORK_SUFFIX: ${{ inputs.work_suffix }}
     steps:
-      - name: Select Git Bash for Windows Native
-        if: runner.os == 'Windows' && (inputs.channel == 'native' || inputs.channel == 'install-windows')
+      - name: Select Git Bash for Windows
+        if: runner.os == 'Windows' && (inputs.channel == 'native' || inputs.channel == 'desktop' || inputs.channel == 'install-windows')
         shell: cmd
         run: |
           if not exist "%ProgramFiles%\Git\bin\bash.exe" (

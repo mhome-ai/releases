@@ -4,6 +4,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/lib.sh"
+source "$HERE/desktop-package.sh"
 
 repo="${1:?release repository is required}"
 tag="${2:?release tag is required}"
@@ -34,17 +35,7 @@ while IFS=$'\t' read -r target url asset; do
   curl --fail --location --silent --show-error --max-time 1800 --retry 3 --retry-all-errors \
     "$url" -o "$work/$asset"
   cmp -s "$package" "$work/$asset" || fail "Public updater package differs: $target"
-  # Verify the exact signature clients will read, against their configured key.
-  # Tauri CLI only warns when its signing key differs from that public key.
-  node -e '
-    const fs = require("node:fs");
-    const manifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-    process.stdout.write(manifest.platforms[process.argv[2]].signature);
-  ' "$work/next/$target.json" "$target" > "$work/$target.sig"
-  cargo run --profile local-package --quiet --manifest-path "$baycat/Cargo.toml" \
-    -p runtime-manager --bin desktop-updater-verify -- \
-    --archive "$work/$asset" --signature "$work/$target.sig" \
-    --tauri-config "$baycat/tauri/tauri.conf.json"
+  verify_desktop_package "$baycat" "$work/next/$target.json" "$target" "$work/$asset" "$work/$target.sig"
 done < "$work/targets"
 
 assume_aws_role "$DESKTOP_PUBLISH_ROLE_ARN"

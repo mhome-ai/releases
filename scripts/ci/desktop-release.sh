@@ -3,6 +3,13 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib.sh
 source "$HERE/lib.sh"
+source "$HERE/desktop-package.sh"
+
+# Keep Windows signing credentials out of source, catalog and publishing commands.
+if [ "${RELEASE_TAG:0:2}" = aw ]; then
+  export -n SSL_COM_USERNAME SSL_COM_PASSWORD SSL_COM_CREDENTIAL_ID SSL_COM_TOTP_SECRET
+  export -n TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+fi
 
 tag="${RELEASE_TAG:?}"
 repo="${GITHUB_RELEASE_REPO}"
@@ -48,15 +55,7 @@ prepare_product_sources --with-meowcore --with-pallas
 cd "$BAYCAT_DIR"
 APP_VERSION="$(node -p "require('./package.json').version")"
 node scripts/release/resolve-release-platforms.js --event push --ref "$tag" >/dev/null
-notes_file="$BAYCAT_DIR/build/release-notes.md"
-mkdir -p "$BAYCAT_DIR/build"
-publisher_notes="$RELEASES_DIR/release-notes/desktop/v${APP_VERSION}.md"
-if [ -f "$publisher_notes" ]; then
-  node -e 'if (!require("node:fs").readFileSync(process.argv[1], "utf8").trim()) throw new Error("Desktop release notes are empty")' "$publisher_notes"
-  cp "$publisher_notes" "$notes_file"
-else
-  node scripts/release/format-release-notes.js --version "$APP_VERSION" > "$notes_file"
-fi
+prepare_desktop_notes
 
 verify_runtime_catalog() {
   local platform="$1" directory
@@ -115,78 +114,6 @@ else
     || { cat build/desktop-release-lookup-error >&2; fail "Cannot inspect existing desktop release"; }
 fi
 
-resolve_windows_codesign_home() {
-  local candidate
-  for candidate in "${CODESIGNTOOL_HOME:-}" "C:\\CodeSignTool" "/c/CodeSignTool" "/C/CodeSignTool"; do
-    [ -n "$candidate" ] || continue
-    if [ -d "$candidate" ]; then
-      printf '%s' "$candidate"
-      return 0
-    fi
-  done
-  if powershell.exe -NoProfile -Command "if (Test-Path -LiteralPath 'C:\CodeSignTool') { exit 0 } else { exit 1 }"; then
-    printf '%s' 'C:\CodeSignTool'
-    return 0
-  fi
-  return 1
-}
-
-windows_desktop_preflight() {
-  require_cmd java curl powershell.exe
-  local name
-  for name in SSL_COM_USERNAME SSL_COM_PASSWORD SSL_COM_CREDENTIAL_ID SSL_COM_TOTP_SECRET TAURI_SIGNING_PRIVATE_KEY; do
-    eval "value=\${$name:-}"
-    [ -n "$value" ] || fail "Missing $name (needed before the Windows desktop compile)"
-  done
-  local home
-  if home="$(resolve_windows_codesign_home)"; then
-    export CODESIGNTOOL_HOME="$home"
-    echo "Using existing CodeSignTool at $CODESIGNTOOL_HOME"
-  fi
-}
-
-install_windows_codesign() {
-  require_cmd java curl
-  local home
-  if home="$(resolve_windows_codesign_home)"; then
-    export CODESIGNTOOL_HOME="$home"
-    echo "Skipping CodeSignTool download; using $CODESIGNTOOL_HOME"
-    return 0
-  fi
-  echo "CodeSignTool not found locally; downloading from ssl.com with retries"
-  local root="${RUNNER_TEMP:-$WORK_ROOT}/meow-codesign"
-  mkdir -p "$root"
-  local zip="$root/codesigntool.zip"
-  curl --location --fail --retry 8 --retry-all-errors --retry-delay 2 \
-    --retry-max-time 180 --connect-timeout 20 \
-    -o "$zip" "https://www.ssl.com/download/codesigntool-for-windows/"
-  local win_zip="$zip" win_root="$root"
-  if command -v cygpath >/dev/null 2>&1; then
-    win_zip="$(cygpath -w "$zip")"
-    win_root="$(cygpath -w "$root")"
-  fi
-  powershell.exe -NoProfile -Command \
-    "Expand-Archive -LiteralPath '$win_zip' -DestinationPath '$win_root' -Force"
-  export CODESIGNTOOL_HOME="$win_root"
-}
-
-verify_windows_installer() {
-  local win_root="$PWD/tauri/target/release"
-  if command -v cygpath >/dev/null 2>&1; then
-    win_root="$(cygpath -w "$win_root")"
-  fi
-  MEOW_NSIS_ROOT="$win_root" powershell.exe -NoProfile -Command '
-    $root = $env:MEOW_NSIS_ROOT
-    $files = @(Get-ChildItem -LiteralPath (Join-Path $root "bundle\nsis") -Filter *.exe)
-    if ($files.Count -ne 1) { throw "Expected exactly one NSIS installer" }
-    foreach ($file in $files) {
-      $signature = Get-AuthenticodeSignature $file.FullName
-      if ($signature.Status -ne "Valid") { throw "Installer signature is $($signature.Status)" }
-      if (-not $signature.TimeStamperCertificate) { throw "Installer is missing a timestamp" }
-    }
-  '
-}
-
 case "$PRODUCT_PREFIX" in
   am)
     require_cmd codesign security curl
@@ -211,22 +138,9 @@ case "$PRODUCT_PREFIX" in
     ;;
   aw)
     windows_desktop_preflight
-    export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=2048}"
-    export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
     start_heartbeat
-    sh scripts/release/mac/audit-mac-release-scripts.sh
-    bash scripts/ci/ci-install-release-deps.sh "$APP_VERSION"
-    install_windows_codesign
-    npm run tauri:build:signed
-    verify_windows_installer
-    mkdir -p release-artifacts/windows
-    cp build/release-source-provenance.json release-artifacts/
-    cp tauri/target/release/bundle/nsis/*.exe tauri/target/release/bundle/nsis/*.sig \
-      release-artifacts/windows/ 2>/dev/null || fail "missing Windows NSIS artifacts"
-    node scripts/release/generate-latest-json.js \
-      --repo "$repo" --tag "$PRODUCT_RELEASE_TAG" --notes-file "$notes_file" --pub-date "$pub_date" \
-      --artifact-root release-artifacts --output release-artifacts/latest.json \
-      --require-windows-only
+    prepare_windows_desktop
+    build_windows_desktop
     bash scripts/release/publish-desktop-release-gh.sh \
       --repo "$repo" --tag "$PRODUCT_RELEASE_TAG" \
       --notes-file "$notes_file" --artifact-root release-artifacts
