@@ -542,9 +542,9 @@ test("CI bash never expands a possibly-empty array under set -u", () => {
 
 test("desktop Windows release audits scripts before building", () => {
   const script = read("scripts/ci/desktop-release.sh");
-  assert.match(script, /aw\)\s+windows_desktop_preflight\s+start_heartbeat\s+prepare_windows_desktop\s+build_windows_desktop\s+bash scripts\/release\/publish-desktop-release-gh/);
+  assert.match(script, /aw\)\s+windows_desktop_preflight\s+start_heartbeat[\s\S]*?audit-mac-release-scripts\.sh\s+prepare_windows_desktop\s+build_windows_desktop\s+bash scripts\/release\/publish-desktop-release-gh/);
   const packaging = read("scripts/ci/desktop-package.sh");
-  assert.match(packaging, /prepare_windows_desktop\(\)[\s\S]*audit-mac-release-scripts\.sh[\s\S]*ci-install-release-deps\.sh/);
+  assert.match(packaging, /prepare_windows_desktop\(\)[\s\S]*windows-release\.test\.js[\s\S]*desktop-update-manifest\.test\.js[\s\S]*ci-install-release-deps\.sh/);
   assert.match(packaging, /build_windows_desktop\(\)[\s\S]*tauri:build:signed\s+\)\s+verify_windows_installer[\s\S]*verify_desktop_package/);
 });
 

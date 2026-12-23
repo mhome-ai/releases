@@ -107,7 +107,9 @@ Baycat tag and commit used for Native. Provision the same Windows runner plus
 `~/.mhome/pallas-cat`, Node.js and SSL.com CodeSignTool at `C:\CodeSignTool`
 (or set `CODESIGNTOOL_HOME`). Signing uses the installed tool only.
 Windows Desktop jobs select Git Bash before running scripts. The candidate
-resolves the pinned frontend and builds it before receiving signing credentials.
+runs the Windows packaging and feed tests and builds the pinned frontend
+before receiving signing credentials. The full publisher audit remains a
+separate prerequisite for production builds.
 It then runs the production NSIS build, checks timestamped Authenticode on the
 app and installer, generates the Windows update feed and verifies the package
 with the public key configured in the app.

@@ -53,7 +53,8 @@ prepare_windows_desktop() (
   require_cmd java powershell.exe node npm cargo
   resolve_windows_codesign_home >/dev/null || fail "Provision SSL.com CodeSignTool on the Windows runner"
   export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=4096}"
-  sh scripts/release/mac/audit-mac-release-scripts.sh
+  node --test scripts/release/windows/windows-release.test.js \
+    scripts/release/desktop-update-manifest.test.js
   bash scripts/ci/ci-install-release-deps.sh "$APP_VERSION"
 )
 

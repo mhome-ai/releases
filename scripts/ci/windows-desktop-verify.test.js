@@ -33,8 +33,9 @@ function rehearse(t, failure) {
   put(path.join(baycat, "package.json"), '{"version":"1.8.1"}');
   put(path.join(baycat, "build/release-source-provenance.json"), "{}");
   put(path.join(release, "release-notes/desktop/v1.8.1.md"), "## MeowLink 1.8.1\n");
-  put(path.join(baycat, "scripts/release/mac/audit-mac-release-scripts.sh"), "touch build/audited");
-  put(path.join(baycat, "scripts/ci/ci-install-release-deps.sh"), 'test -f build/audited && test "$1" = 1.8.1 && touch build/ready');
+  put(path.join(baycat, "scripts/release/windows/windows-release.test.js"), 'require("node:fs").writeFileSync("build/windows", "ok")');
+  put(path.join(baycat, "scripts/release/desktop-update-manifest.test.js"), 'require("node:fs").writeFileSync("build/manifest", "ok")');
+  put(path.join(baycat, "scripts/ci/ci-install-release-deps.sh"), 'test -f build/windows && test -f build/manifest && test "$1" = 1.8.1 && touch build/ready');
   stub("java", "exit 1");
   stub("git", `
     if test "$1" = rev-parse; then

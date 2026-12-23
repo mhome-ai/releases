@@ -139,6 +139,8 @@ case "$PRODUCT_PREFIX" in
   aw)
     windows_desktop_preflight
     start_heartbeat
+    # Audit the GitHub publisher as well as the Windows-specific packaging checks.
+    sh scripts/release/mac/audit-mac-release-scripts.sh
     prepare_windows_desktop
     build_windows_desktop
     bash scripts/release/publish-desktop-release-gh.sh \
