@@ -101,7 +101,7 @@ require_cmd() { :; }
 require_mhome_clone() { :; }
 read_product_tag() { PRODUCT_CHANNEL=desktop; PRODUCT_PREFIX=aw; PRODUCT_RELEASE_TAG="$1"; }
 prepare_product_sources() { :; }
-cleanup_worktree() { touch "$DESKTOP_TEST_ROOT/cleaned"; }
+cleanup_worktree() { test "$PWD" = "$HOME" && touch "$DESKTOP_TEST_ROOT/cleaned"; }
 `
   );
   fs.writeFileSync(

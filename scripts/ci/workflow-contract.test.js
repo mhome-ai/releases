@@ -80,6 +80,7 @@ test("Desktop acceptance signs only the pinned Windows build, without publicatio
   assert.match(verifier, /Get-AuthenticodeSignature[\s\S]*TimeStamperCertificate/);
   assert.match(verifier, /Get-FileHash -LiteralPath \$archive -Algorithm SHA256[\s\S]*'[a-f0-9]{64}'/);
   assert.match(verifier, /Assert-TimestampedSignature \$installers\[0\][\s\S]*-tNsis[\s\S]*Get-ChildItem -LiteralPath \$payload[\s\S]*Assert-TimestampedSignature \$apps\[0\]/);
+  assert.match(verifier, /-tNsis .*uninstall\.exe[\s\S]*Get-Item -LiteralPath \(Join-Path \$payload 'uninstall\.exe'\)[\s\S]*Assert-TimestampedSignature \$uninstaller/);
 });
 
 test("optional platform checks are manual/read-only, pinned and cancellation-cleaned", () => {

@@ -28,6 +28,8 @@ pub_date="$(git -C "$RELEASES_DIR" for-each-ref --format='%(creatordate:iso-stri
 HEARTBEAT_PID=""
 start_heartbeat() {
   (
+    # A pending sleep must not hold the Windows worktree open after the shell exits.
+    cd "$HOME" || exit 1
     while true; do
       echo "[heartbeat] $(date -u +%Y-%m-%dT%H:%M:%SZ) desktop release still running"
       sleep 30
@@ -47,7 +49,7 @@ cleanup() {
   if [ "${SIGNING_KEYCHAIN:-}" = "1" ]; then
     bash "$CI_ROOT/macos-signing-keychain.sh" release desktop || true
   fi
-  cleanup_worktree || echo "::warning::release worktree cleanup failed for $WORK_ROOT"
+  cd "$HOME" && cleanup_worktree || echo "::warning::release worktree cleanup failed for $WORK_ROOT"
 }
 trap cleanup EXIT
 

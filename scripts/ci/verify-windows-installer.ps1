@@ -35,11 +35,14 @@ try {
     & "$env:SystemRoot\System32\tar.exe" -xf $archive -C $temp 7z.exe 7z.dll
     if ($LASTEXITCODE) { throw 'Cannot prepare the Windows package extractor' }
     $payload = Join-Path $temp 'payload'
-    & "$temp\7z.exe" x -tNsis -y -bd "-o$payload" $installers[0].FullName app.exe MeowLink.exe | Out-Null
+    & "$temp\7z.exe" x -tNsis -y -bd "-o$payload" $installers[0].FullName app.exe MeowLink.exe uninstall.exe | Out-Null
     if ($LASTEXITCODE) { throw 'Cannot read the NSIS desktop application' }
     $apps = @(Get-ChildItem -LiteralPath $payload -File | Where-Object { $_.Name -in 'app.exe','MeowLink.exe' })
     if ($apps.Count -ne 1) { throw 'Expected exactly one packaged desktop application' }
     Assert-TimestampedSignature $apps[0]
+    # NSIS may finish packaging when its uninstaller signing command fails.
+    $uninstaller = Get-Item -LiteralPath (Join-Path $payload 'uninstall.exe')
+    Assert-TimestampedSignature $uninstaller
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force
 }
