@@ -75,7 +75,11 @@ test("Desktop acceptance signs only the pinned Windows build, without publicatio
   assert.match(sign, /cleanup-release-sources\.js/);
   const packaging = read("scripts/ci/desktop-package.sh");
   assert.doesNotMatch(packaging, /gh release|git.*push|publish-desktop|aws |curl /);
-  assert.match(packaging, /Get-AuthenticodeSignature[\s\S]*TimeStamperCertificate/);
+  assert.match(packaging, /verify_windows_installer -Prepare[\s\S]*verify-windows-installer\.ps1/);
+  const verifier = read("scripts/ci/verify-windows-installer.ps1");
+  assert.match(verifier, /Get-AuthenticodeSignature[\s\S]*TimeStamperCertificate/);
+  assert.match(verifier, /Get-FileHash -LiteralPath \$archive -Algorithm SHA256[\s\S]*'[a-f0-9]{64}'/);
+  assert.match(verifier, /Assert-TimestampedSignature \$installers\[0\][\s\S]*-tNsis[\s\S]*Get-ChildItem -LiteralPath \$payload[\s\S]*Assert-TimestampedSignature \$apps\[0\]/);
 });
 
 test("optional platform checks are manual/read-only, pinned and cancellation-cleaned", () => {
