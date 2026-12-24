@@ -23,7 +23,7 @@ function rehearse(t, failure) {
     fs.writeFileSync(file, body, { mode: 0o755 });
   };
   const stub = (name, body) => put(path.join(home, name), "#!/bin/sh\nset -eu\n" + body + "\n");
-  for (const file of ["lib.sh", "desktop-package.sh", "resolve-product-tag.js"]) {
+  for (const file of ["lib.sh", "desktop-package.sh", "verify-windows-installer.ps1", "resolve-product-tag.js"]) {
     put(path.join(release, "scripts/ci", file), fs.readFileSync(path.join(__dirname, file)));
   }
   for (const file of ["scripts/release/desktop-update-manifest.js", "scripts/release/generate-latest-json.js", "scripts/templates/latest.template.json"]) {
@@ -43,13 +43,22 @@ function rehearse(t, failure) {
     elif test "$1" = show; then echo 2026-12-19T00:00:00Z
     else exit 1; fi`);
   stub("npm", `
-    test -f build/ready && test "$*" = "run tauri:build:signed" || exit 10
+    test -f build/extractor && test "$*" = "run tauri:build:signed" || exit 10
     test -n "$SSL_COM_USERNAME" && test -n "$TAURI_SIGNING_PRIVATE_KEY" || exit 11
     dir=tauri/target/release/bundle/nsis
     mkdir -p "$dir"
     echo package > "$dir/MeowLink.exe"
     if test "$FAILURE" != missing; then echo fixture > "$dir/MeowLink.exe.sig"; fi`);
-  stub("powershell.exe", 'test "$FAILURE" != authenticode && touch build/authenticode');
+  stub("powershell.exe", `
+    test -z "\${SSL_COM_USERNAME-}\${TAURI_SIGNING_PRIVATE_KEY-}"
+    while test "$1" != -File; do shift; done
+    test -f "$2" && test "$(basename "$2")" = verify-windows-installer.ps1 || exit 12
+    if test "\${3-}" = -Prepare; then
+      test -f build/ready && test "$FAILURE" != extractor && touch build/extractor
+    else
+      test -f tauri/target/release/bundle/nsis/MeowLink.exe
+      test "$FAILURE" != authenticode && touch build/authenticode
+    fi`);
   stub("cargo", `
     test -f build/authenticode
     test -z "\${SSL_COM_USERNAME-}\${TAURI_SIGNING_PRIVATE_KEY-}"
@@ -66,6 +75,7 @@ function rehearse(t, failure) {
   };
   const run = name => spawnSync("bash", ["-c", step(name)], { env, encoding: "utf8" });
   const prepare = run("Build the pinned frontend");
+  if (failure === "extractor") return { result: prepare, verified: false };
   assert.equal(prepare.status, 0, prepare.stderr);
   for (const name of ["SSL_COM_USERNAME", "SSL_COM_PASSWORD", "SSL_COM_CREDENTIAL_ID", "SSL_COM_TOTP_SECRET", "TAURI_SIGNING_PRIVATE_KEY"]) env[name] = "fixture";
   const result = run("Sign and verify");
@@ -78,7 +88,7 @@ test("Windows desktop candidate verifies the exact feed signature and installer 
   assert.equal(verified, true);
 });
 
-for (const failure of ["revision", "authenticode", "missing", "signature"]) {
+for (const failure of ["extractor", "revision", "authenticode", "missing", "signature"]) {
   test(`Windows desktop candidate fails closed on ${failure}`, (t) => {
     const { result, verified } = rehearse(t, failure);
     assert.notEqual(result.status, 0);

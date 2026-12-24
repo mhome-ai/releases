@@ -110,9 +110,13 @@ Windows Desktop jobs select Git Bash before running scripts. The candidate
 runs the Windows packaging and feed tests and builds the pinned frontend
 before receiving signing credentials. The full publisher audit remains a
 separate prerequisite for production builds.
-It then runs the production NSIS build, checks timestamped Authenticode on the
-app and installer, generates the Windows update feed and verifies the package
-with the public key configured in the app.
+Before signing, the runner fetches the pinned 7-Zip archive and checks its
+SHA-256. No machine-wide installation is required. After the production NSIS
+build it verifies timestamped Authenticode on the installer, extracts the
+packaged app without launching it and verifies its signature and timestamp.
+Tauri restores the unsigned build executable after bundling. Only the copy
+inside NSIS represents the installed app. The job then generates the Windows
+update feed and verifies the package with the public key configured in the app.
 
 This read-only job consumes real signing operations. It does not install the
 app, upload packages, create a release or modify stable. The runner removes

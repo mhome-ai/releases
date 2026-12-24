@@ -56,23 +56,12 @@ prepare_windows_desktop() (
   node --test scripts/release/windows/windows-release.test.js \
     scripts/release/desktop-update-manifest.test.js
   bash scripts/ci/ci-install-release-deps.sh "$APP_VERSION"
+  verify_windows_installer -Prepare
 )
 
 verify_windows_installer() {
-  powershell.exe -NoProfile -Command '
-    $ErrorActionPreference = "Stop"
-    $root = "tauri\target\release"
-    $installers = @(Get-ChildItem -LiteralPath (Join-Path $root "bundle\nsis") -Filter *.exe -File)
-    if ($installers.Count -ne 1) { throw "Expected exactly one NSIS installer" }
-    $apps = @(Get-ChildItem -LiteralPath $root -Filter *.exe -File | Where-Object { $_.Name -in "app.exe","MeowLink.exe" })
-    if ($apps.Count -ne 1) { throw "Expected exactly one desktop application" }
-    foreach ($file in ($apps + $installers)) {
-      $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
-      if ($signature.Status -ne "Valid") { throw "$($file.Name) signature is $($signature.Status)" }
-      if (-not $signature.TimeStamperCertificate) { throw "$($file.Name) is missing a timestamp" }
-      Write-Output "Valid timestamped Authenticode on $($file.Name)"
-    }
-  '
+  powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass \
+    -File "$CI_ROOT/verify-windows-installer.ps1" "$@"
 }
 
 build_windows_desktop() {
